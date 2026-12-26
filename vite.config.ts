@@ -43,8 +43,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icons/*.png'],
       manifest: {
-        name: 'Smart Scale PWA - Bioimpedância',
-        short_name: 'SmartScale',
+        name: 'Pesaê - Bioimpedância',
+        short_name: 'Pesaê',
         description: 'Acompanhe seu peso e composição corporal via Bluetooth com total privacidade e funcionamento offline.',
         theme_color: getThemeMetaColor('dark', false),
         background_color: CLINICAL_PRECISION_TOKENS.color.dark['bg-app'],

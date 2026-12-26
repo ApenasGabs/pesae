@@ -305,7 +305,7 @@ export const BioimpedanceGuideView: React.FC<BioimpedanceGuideViewProps> = ({
                   3. Cada aplicativo aplica suas próprias fórmulas
                 </h3>
                 <p className="text-xs text-text-secondary leading-relaxed">
-                  O aplicativo combina <strong>peso + impedância</strong> com seu perfil (<strong>altura, idade e sexo</strong>). Por isso, mesmo com o <strong>peso idêntico</strong>, apps diferentes (como OKOK oficial e SmartScale) podem mostrar gordura ou massa muscular diferentes — o mais importante é acompanhar a <strong>tendência no mesmo app</strong>.
+                  O aplicativo combina <strong>peso + impedância</strong> com seu perfil (<strong>altura, idade e sexo</strong>). Por isso, mesmo com o <strong>peso idêntico</strong>, apps diferentes (como OKOK oficial e Pesaê) podem mostrar gordura ou massa muscular diferentes — o mais importante é acompanhar a <strong>tendência no mesmo app</strong>.
                 </p>
               </div>
             </div>

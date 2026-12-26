@@ -1,4 +1,4 @@
-# 📱 SmartScale PWA - Bioimpedância & Web Bluetooth
+# 📱 Pesaê - Bioimpedância & Web Bluetooth
 
 [![Release & Deploy](https://github.com/ApenasGabs/smart-scale-pwa/actions/workflows/release.yml/badge.svg)](https://github.com/ApenasGabs/smart-scale-pwa/actions/workflows/release.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
@@ -10,7 +10,8 @@
 ---
 
 ## 🌐 Acesso em Produção
-* **Domínio Oficial:** **[https://scale.apenasgabs.dev](https://scale.apenasgabs.dev)**
+* **Novo Domínio Oficial:** **[https://pesae.apenasgabs.dev](https://pesae.apenasgabs.dev)**
+* **Domínio Legado (mantido ativo com migração de dados):** [https://scale.apenasgabs.dev](https://scale.apenasgabs.dev)
 * **Alias Cloudflare:** [https://smart-scale-pwa.pages.dev](https://smart-scale-pwa.pages.dev)
 * **Fork de Referência Upstream:** [ApenasGabs/openScale](https://github.com/ApenasGabs/openScale)
 
@@ -62,8 +63,8 @@ npm run build
 ---
 
 ## ☁️ Sincronização com Google Sheets (OAuth 2.0 `drive.file`)
-O SmartScale suporta três modos de sincronização offline-first com o Google Sheets:
-1. **Google Sheets (OAuth 2.0)** — conexão em 1 clique com escopo restrito `https://www.googleapis.com/auth/drive.file` (cria/localiza automaticamente a planilha `SmartScale - Histórico`).
+O Pesaê suporta três modos de sincronização offline-first com o Google Sheets:
+1. **Google Sheets (OAuth 2.0)** — conexão em 1 clique com escopo restrito `https://www.googleapis.com/auth/drive.file` (cria/localiza automaticamente a planilha `Pesaê - Histórico`, mantendo compatibilidade com planilhas legadas `SmartScale - Histórico`).
 2. **Planilha Padrão (Service Account)** — compartilhamento manual com e-mail de serviço.
 3. **Apps Script (Avançado)** — webhook pessoal via Google Apps Script.
 
@@ -74,7 +75,7 @@ O SmartScale suporta três modos de sincronização offline-first com o Google S
    - **Google Drive API**
 3. Configure a **Tela de permissão OAuth** (External) adicionando apenas o escopo `https://www.googleapis.com/auth/drive.file`.
 4. Em **Credenciais > Criar credenciais > ID do cliente OAuth**:
-   - **Aplicativo da Web (PWA):** adicione suas origens autorizadas (ex: `https://scale.apenasgabs.dev`, `http://localhost:5173`) e copie o Client ID para `VITE_GOOGLE_CLIENT_ID`.
+   - **Aplicativo da Web (PWA):** adicione suas origens autorizadas (ex: `https://pesae.apenasgabs.dev`, `https://scale.apenasgabs.dev`, `http://localhost:5173`) e copie o Client ID para `VITE_GOOGLE_CLIENT_ID`.
    - **Android / Capacitor (opcional):** crie um Client ID OAuth com redirect URI `com.apenasgabs.smartscale:/oauth2redirect` e defina `VITE_GOOGLE_ANDROID_CLIENT_ID` (ou reutilize `VITE_GOOGLE_OAUTH_REDIRECT_URI`).
 5. Defina `VITE_GOOGLE_CLIENT_ID` nas variáveis de ambiente do build (ex: `.env.local` ou Cloudflare Pages).
 

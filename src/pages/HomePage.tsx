@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { DashboardHome } from '../components/DashboardHome';
 import { NativeUpdateBanner } from '../components/NativeUpdateBanner';
+import { DomainMigrationBanner } from '../components/DomainMigrationBanner';
 import { PageContainer } from '../components/PageContainer';
 import { UserAvatar } from '../components/UserAvatar';
 import { useAppController } from '../context/AppControllerContext';
@@ -58,7 +59,8 @@ export const HomePage: React.FC = () => {
     handleStartFasting,
     handleStopFasting,
     handleOpenWeighPet,
-    handleDeletePetMeasurement
+    handleDeletePetMeasurement,
+    handleSyncDataChanged
   } = useAppController();
 
   return (
@@ -136,6 +138,7 @@ export const HomePage: React.FC = () => {
       )}
 
       <PageContainer as="main" className="py-4 flex-1">
+        {!isFocusedFlow && <DomainMigrationBanner onDataImported={handleSyncDataChanged} />}
         {!isFocusedFlow && <NativeUpdateBanner otaResult={otaResult} />}
         <DashboardHome
           user={user}

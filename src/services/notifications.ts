@@ -74,7 +74,7 @@ export const buildReminderNotifications = (
       notifications.push({
         id: HYDRATION_NOTIFICATION_BASE_ID + index,
         title: 'Lembrete de hidratação',
-        body: 'Beba um copo de água e registre no SmartScale.',
+        body: 'Beba um copo de água e registre no Pesaê.',
         isExactNotification: false,
         schedule: {
           on: { hour: slot.hour, minute: slot.minute },

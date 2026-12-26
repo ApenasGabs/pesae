@@ -164,7 +164,7 @@ export const HistoryList: React.FC<HistoryListProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `smart-scale-history-${new Date().toISOString().split('T')[0]}.csv`;
+    a.download = `pesae-historico-${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -175,7 +175,7 @@ export const HistoryList: React.FC<HistoryListProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `smart-scale-backup-${new Date().toISOString().split('T')[0]}.json`;
+    a.download = `pesae-backup-${new Date().toISOString().split('T')[0]}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };

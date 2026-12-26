@@ -443,9 +443,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const handleSyncDataChanged = () => {
+    const allUsers = StorageService.getUsers();
     const active = StorageService.getActiveUser();
+    const nextSettings = StorageService.getSettings();
+    const nextPets = PetStorageService.getPets();
+    setUsers(allUsers);
     setUser(active);
+    setSettings(nextSettings);
     setRecords(StorageService.getMeasurements(active.id));
+    setHabitLogs(StorageService.getHabitLogs(active.id));
+    setFastingSessions(StorageService.getFastingSessions(active.id));
+    setEnabledHabitModules(StorageService.getEnabledHabitModules(active.id));
+    setPets(nextPets);
+    setPetMeasurements(PetStorageService.getPetMeasurements());
+    setSyncStatus(sheetsSyncService.getStatus());
   };
 
   const handleDeleteRecord = (id: string) => {

@@ -293,5 +293,26 @@ export const PhotoStorageService = {
   async deletePhoto(measurementId: string): Promise<void> {
     if (!this.isSupported()) return;
     await runTransaction('readwrite', (store) => store.delete(measurementId));
+  },
+
+  async listAllPhotos(): Promise<StoredPhotoPayload[]> {
+    if (!this.isSupported()) return [];
+    try {
+      const records = await runTransaction<StoredPhotoPayload[]>('readonly', (store) =>
+        store.getAll()
+      );
+      if (!Array.isArray(records)) return [];
+      return records.filter(
+        (rec): rec is StoredPhotoPayload =>
+          Boolean(rec && typeof rec.measurementId === 'string' && rec.data instanceof ArrayBuffer)
+      );
+    } catch {
+      return [];
+    }
+  },
+
+  async putRawPhoto(payload: StoredPhotoPayload): Promise<void> {
+    if (!this.isSupported()) return;
+    await runTransaction('readwrite', (store) => store.put(payload));
   }
 };

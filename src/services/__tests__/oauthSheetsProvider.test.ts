@@ -61,7 +61,7 @@ describe('OAuthSheetsProvider', () => {
     globalThis.fetch = originalFetch;
   });
 
-  it('provisiona automaticamente planilha "SmartScale - Histórico" quando não existe no Drive', async () => {
+  it('provisiona automaticamente planilha "Pesaê - Histórico" quando não existe no Drive', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith('https://www.googleapis.com/drive/v3/files')) {
@@ -339,7 +339,7 @@ describe('OAuthSheetsProvider', () => {
     ]);
   });
 
-  it('envia foto de progresso para pasta dedicada "SmartScale - Fotos" via drive.file', async () => {
+  it('envia foto de progresso para pasta dedicada "Pesaê - Fotos" via drive.file', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith('https://www.googleapis.com/drive/v3/files?q=')) {
