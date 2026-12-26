@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
 import {
   AppSettings,
   BleDiagnosticPacket,
@@ -37,6 +45,18 @@ import {
   resolveOpenWeighPetTarget,
   resolvePostPetCreateAction
 } from '../services/petWeighFlow';
+import type { ProfileSubView } from '../components/ProfileSettingsView';
+import {
+  NavigationOverlayContext,
+  NavigationOverlayContextValue
+} from '../hooks/useNavigationOverlay';
+import {
+  createPesaeHistoryState,
+  NavigationHistoryBridge,
+  NavigationSnapshot,
+  NavModalId,
+  resolveTopModal
+} from '../services/navigationHistory';
 
 export type AppTab = 'measure' | 'history' | 'report' | 'about' | 'profile';
 
@@ -49,6 +69,8 @@ export interface AppControllerValue {
   // Navegação
   activeTab: AppTab;
   setActiveTab: React.Dispatch<React.SetStateAction<AppTab>>;
+  profileSubView: ProfileSubView;
+  setProfileSubView: React.Dispatch<React.SetStateAction<ProfileSubView>>;
   selectedRecordId: string | null;
   setSelectedRecordId: React.Dispatch<React.SetStateAction<string | null>>;
   selectedRecord: MeasurementRecord | null;
@@ -152,7 +174,23 @@ export interface AppControllerValue {
 const AppControllerContext = createContext<AppControllerValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [activeTab, setActiveTab] = useState<AppTab>('measure');
+  const [activeTab, setActiveTabState] = useState<AppTab>('measure');
+  const [profileSubView, setProfileSubView] = useState<ProfileSubView>('main');
+  const [localOverlays, setLocalOverlays] = useState<
+    Array<{ id: NavModalId; onClose: () => void }>
+  >([]);
+  const localOverlaysRef = useRef(localOverlays);
+  localOverlaysRef.current = localOverlays;
+
+  const setActiveTab: React.Dispatch<React.SetStateAction<AppTab>> = useCallback((nextTab) => {
+    setActiveTabState((prev) => {
+      const resolved = typeof nextTab === 'function' ? nextTab(prev) : nextTab;
+      if (resolved !== 'profile') {
+        setProfileSubView('main');
+      }
+      return resolved;
+    });
+  }, []);
   const [users, setUsers] = useState<UserProfile[]>(() => StorageService.getUsers());
   const [user, setUser] = useState<UserProfile>(StorageService.getActiveUser());
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
@@ -203,6 +241,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const isPassiveScanSupported = BluetoothScaleService.isPassiveScanSupported();
 
   const lastSavedTimestampRef = useRef<number>(0);
+  const recordsRef = useRef(records);
+  recordsRef.current = records;
+  const petsRef = useRef(pets);
+  petsRef.current = pets;
   const selectedRecord = records.find((r) => r.id === selectedRecordId) ?? null;
   const latestRecord = records[0] ?? null;
 
@@ -345,7 +387,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setUser(currentActive);
           setRecords(StorageService.getMeasurements(currentActive.id));
           const cleanUrl = `${window.location.pathname}${window.location.hash}`;
-          window.history.replaceState({}, document.title, cleanUrl);
+          window.history.replaceState(window.history.state ?? {}, document.title, cleanUrl);
         })
         .catch((err: unknown) => {
           const msg = err instanceof Error ? err.message : 'Falha ao concluir login Google OAuth.';
@@ -648,6 +690,162 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPetMeasurements(PetStorageService.getPetMeasurements());
   };
 
+  const registerOverlay = useCallback((id: NavModalId, onClose: () => void) => {
+    const entry = { id, onClose };
+    setLocalOverlays((prev) => [...prev.filter((item) => item.id !== id), entry]);
+    return () => {
+      setLocalOverlays((prev) => prev.filter((item) => item !== entry));
+    };
+  }, []);
+
+  const overlayContextValue = useMemo<NavigationOverlayContextValue>(
+    () => ({ registerOverlay }),
+    [registerOverlay]
+  );
+
+  const activeLocalOverlayId =
+    localOverlays.length > 0 ? localOverlays[localOverlays.length - 1].id : null;
+
+  const navigationSnapshot = useMemo<NavigationSnapshot>(
+    () => ({
+      activeTab,
+      profileSubView,
+      selectedRecordId,
+      weighingStage: weighingFlow.stage,
+      activePetWeighId,
+      isImportExportOpen,
+      isBioimpedanceGuideOpen,
+      isSyncModalOpen,
+      openModal: resolveTopModal({
+        isActionSheetOpen,
+        isManualWeightOpen,
+        isUserModalOpen,
+        isTrendChartOpen,
+        isPetProfileModalOpen,
+        hasActiveHabit: activeHabitType !== null,
+        localOverlayId: activeLocalOverlayId
+      })
+    }),
+    [
+      activeTab,
+      profileSubView,
+      selectedRecordId,
+      weighingFlow.stage,
+      activePetWeighId,
+      isImportExportOpen,
+      isBioimpedanceGuideOpen,
+      isSyncModalOpen,
+      isActionSheetOpen,
+      isManualWeightOpen,
+      isUserModalOpen,
+      isTrendChartOpen,
+      isPetProfileModalOpen,
+      activeHabitType,
+      activeLocalOverlayId
+    ]
+  );
+
+  const navigationSnapshotRef = useRef(navigationSnapshot);
+  navigationSnapshotRef.current = navigationSnapshot;
+
+  const restoreNavigationSnapshot = useCallback(
+    (nextSnapshot: NavigationSnapshot) => {
+      localOverlaysRef.current.forEach((overlay) => {
+        if (overlay.id !== nextSnapshot.openModal) {
+          overlay.onClose();
+        }
+      });
+
+      if (weighingFlowStageRef.current !== 'closed' && nextSnapshot.weighingStage === 'closed') {
+        scaleService.stopSimulation();
+        void scaleService.disconnect();
+        setErrorMessage(null);
+      }
+
+      if (isPetWeighActiveRef.current && !nextSnapshot.activePetWeighId) {
+        isPetWeighActiveRef.current = false;
+        scaleService.stopSimulation();
+        void scaleService.disconnect();
+        setErrorMessage(null);
+      }
+
+      setIsActionSheetOpen(nextSnapshot.openModal === 'action-sheet');
+      setIsManualWeightOpen(nextSnapshot.openModal === 'manual-weight');
+
+      const willOpenUser = nextSnapshot.openModal === 'user';
+      setIsUserModalOpen(willOpenUser);
+      if (!willOpenUser) {
+        setUserModalCreateNew(false);
+      }
+
+      setIsTrendChartOpen(nextSnapshot.openModal === 'trend-chart');
+
+      const willOpenPetModal = nextSnapshot.openModal === 'pet-profile';
+      setIsPetProfileModalOpen(willOpenPetModal);
+      if (!willOpenPetModal) {
+        setEditingPet(null);
+        pendingWeighAfterPetCreateRef.current = false;
+      }
+
+      if (nextSnapshot.openModal !== 'habit-quick-log') {
+        setActiveHabitType(null);
+      }
+
+      setIsImportExportOpen(nextSnapshot.isImportExportOpen);
+      setIsBioimpedanceGuideOpen(nextSnapshot.isBioimpedanceGuideOpen);
+      setIsSyncModalOpen(nextSnapshot.isSyncModalOpen);
+
+      if (nextSnapshot.weighingStage === 'closed') {
+        setWeighingFlow({ stage: 'closed' });
+      } else if (weighingFlowStageRef.current === 'closed') {
+        setWeighingFlow({ stage: 'closed' });
+      }
+
+      if (nextSnapshot.activePetWeighId) {
+        const petExists = petsRef.current.some((p) => p.id === nextSnapshot.activePetWeighId);
+        setActivePetWeighId(petExists ? nextSnapshot.activePetWeighId : null);
+      } else {
+        setActivePetWeighId(null);
+      }
+
+      if (nextSnapshot.selectedRecordId) {
+        const recordExists = recordsRef.current.some((r) => r.id === nextSnapshot.selectedRecordId);
+        setSelectedRecordId(recordExists ? nextSnapshot.selectedRecordId : null);
+      } else {
+        setSelectedRecordId(null);
+      }
+
+      setActiveTabState(nextSnapshot.activeTab);
+      setProfileSubView(
+        nextSnapshot.activeTab === 'profile' ? nextSnapshot.profileSubView : 'main'
+      );
+    },
+    []
+  );
+
+  const navigationBridgeRef = useRef<NavigationHistoryBridge | null>(null);
+  if (!navigationBridgeRef.current) {
+    navigationBridgeRef.current = new NavigationHistoryBridge(restoreNavigationSnapshot);
+  }
+
+  useEffect(() => {
+    const bridge = navigationBridgeRef.current;
+    if (!bridge) return;
+    bridge.init(navigationSnapshotRef.current);
+    return () => {
+      bridge.dispose();
+    };
+  }, []);
+
+  const navigationStateKey = useMemo(
+    () => createPesaeHistoryState(navigationSnapshot).key,
+    [navigationSnapshot]
+  );
+
+  useEffect(() => {
+    navigationBridgeRef.current?.sync(navigationSnapshot);
+  }, [navigationSnapshot, navigationStateKey]);
+
   const activePetForWeigh = activePetWeighId
     ? pets.find((p) => p.id === activePetWeighId) ?? null
     : null;
@@ -657,6 +855,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const value: AppControllerValue = {
     activeTab,
     setActiveTab,
+    profileSubView,
+    setProfileSubView,
     selectedRecordId,
     setSelectedRecordId,
     selectedRecord,
@@ -747,9 +947,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   return (
-    <AppControllerContext.Provider value={value}>
-      {children}
-    </AppControllerContext.Provider>
+    <NavigationOverlayContext.Provider value={overlayContextValue}>
+      <AppControllerContext.Provider value={value}>
+        {children}
+      </AppControllerContext.Provider>
+    </NavigationOverlayContext.Provider>
   );
 };
 

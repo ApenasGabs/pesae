@@ -17,6 +17,7 @@ import { BackButton } from './BackButton';
 import { WeightRuler } from './WeightRuler';
 import { ReportAnalysisTab } from './ReportAnalysisTab';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useNavigationOverlay } from '../hooks/useNavigationOverlay';
 import {
   Activity,
   Award,
@@ -163,6 +164,9 @@ export const MeasurementDetails: React.FC<MeasurementDetailsProps> = ({
   }, [record.id, record.notes]);
 
   useEscapeKey(Boolean(isLightboxOpen && photoUrl), () => setIsLightboxOpen(false));
+  useNavigationOverlay('photo-lightbox', Boolean(isLightboxOpen && photoUrl), () =>
+    setIsLightboxOpen(false)
+  );
 
   useEffect(() => {
     return () => {
