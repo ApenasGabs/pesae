@@ -8,7 +8,14 @@ export const PetWeighPage: React.FC = () => {
     petMeasurements,
     latestRecord,
     settings,
-    setActivePetWeighId,
+    status,
+    reading,
+    isPassiveScanSupported,
+    errorMessage,
+    handleStartPassiveScan,
+    handleConnect,
+    handleDisconnect,
+    handleClosePetWeigh,
     handleSavePetWeight
   } = useAppController();
 
@@ -22,10 +29,21 @@ export const PetWeighPage: React.FC = () => {
       }
       defaultOwnerWeightKg={latestRecord?.metrics.weightKg}
       weightUnit={settings.weightUnit}
-      onBack={() => setActivePetWeighId(null)}
+      status={status}
+      reading={reading}
+      errorMessage={errorMessage}
+      onConnectScale={() => {
+        if (isPassiveScanSupported) {
+          void handleStartPassiveScan();
+        } else {
+          void handleConnect();
+        }
+      }}
+      onDisconnectScale={handleDisconnect}
+      onBack={handleClosePetWeigh}
       onSavePetWeight={(record, options) => {
         handleSavePetWeight(record, options);
-        setActivePetWeighId(null);
+        handleClosePetWeigh();
       }}
     />
   );

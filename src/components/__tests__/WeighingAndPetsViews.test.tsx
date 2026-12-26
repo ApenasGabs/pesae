@@ -217,13 +217,17 @@ describe('Pesagem (andamento, resultado, manual) e Pets (APE-2245)', () => {
     expect(profilePetsHtml).toContain('data-testid="pets-view"');
   });
 
-  it('renderiza PetWeighView com os 2 campos de tara, resultado e botão Salvar peso do pet', () => {
+  it('renderiza PetWeighView com leitura da balança, copy neutra, sem jargão técnico e fallback manual', () => {
     const html = renderToStaticMarkup(
       <PetWeighView
         pet={thor}
         previousRecord={thorRecords[0]}
         defaultOwnerWeightKg={66.6}
         weightUnit="kg"
+        status="disconnected"
+        reading={{ weightKg: 0, isStabilized: false }}
+        onConnectScale={noop}
+        onDisconnectScale={noop}
         onBack={noop}
         onSavePetWeight={noop}
       />
@@ -232,10 +236,40 @@ describe('Pesagem (andamento, resultado, manual) e Pets (APE-2245)', () => {
     expect(html).toContain('Pesar Thor');
     expect(html).toContain('data-testid="pet-weigh-back"');
     expect(html).toContain('bg-surface glass-surface border border-border');
+    expect(html).toContain('data-testid="pet-weigh-scale-card"');
+    expect(html).toContain('Conectar balança');
     expect(html).toContain('1. Peso com o pet no colo');
-    expect(html).toContain('2. Seu peso sozinha');
+    expect(html).toContain('2. Seu peso sem o pet');
+    expect(html).toContain('Pegue Thor no colo e suba na balança');
     expect(html).toContain('Peso do Thor');
     expect(html).toContain('66,6');
     expect(html).toContain('Salvar peso do Thor');
+
+    // Zero jargão técnico/debug e sem flexão fixa de gênero
+    expect(html).not.toContain('Modo Tara');
+    expect(html).not.toContain('Conectar BLE');
+    expect(html).not.toContain('Scanner BLE');
+    expect(html).not.toContain('Simular');
+    expect(html).not.toContain('sozinha');
+
+    const activeScaleHtml = renderToStaticMarkup(
+      <PetWeighView
+        pet={thor}
+        previousRecord={thorRecords[0]}
+        defaultOwnerWeightKg={66.6}
+        weightUnit="kg"
+        status="stabilized"
+        reading={{ weightKg: 91.2, isStabilized: true }}
+        onConnectScale={noop}
+        onDisconnectScale={noop}
+        onBack={noop}
+        onSavePetWeight={noop}
+      />
+    );
+
+    expect(activeScaleHtml).toContain('Balança conectada');
+    expect(activeScaleHtml).toContain('Estabilizado');
+    expect(activeScaleHtml).toContain('91,2 kg');
+    expect(activeScaleHtml).toContain('data-testid="pet-weigh-use-reading"');
   });
 });

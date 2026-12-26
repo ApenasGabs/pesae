@@ -33,6 +33,10 @@ import {
   OtaVersionInfo
 } from '../services/otaUpdater';
 import { HabitModalMode } from '../components/HabitQuickLogModal';
+import {
+  resolveOpenWeighPetTarget,
+  resolvePostPetCreateAction
+} from '../services/petWeighFlow';
 
 export type AppTab = 'measure' | 'history' | 'report' | 'about' | 'profile';
 
@@ -76,9 +80,6 @@ export interface AppControllerValue {
   setIsPetProfileModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   editingPet: PetProfile | null;
   setEditingPet: React.Dispatch<React.SetStateAction<PetProfile | null>>;
-  isPetWizardOpen: boolean;
-  setIsPetWizardOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  petWizardInitialPetId: string | null;
   activeHabitType: HabitModalMode;
   setActiveHabitType: React.Dispatch<React.SetStateAction<HabitModalMode>>;
   activeMealType: MealType;
@@ -136,6 +137,8 @@ export interface AppControllerValue {
   handleSavePet: (pet: PetProfile) => void;
   handleDeletePet: (petId: string) => void;
   handleOpenWeighPet: (petId?: string) => void;
+  handleClosePetWeigh: () => void;
+  clearPendingPetWeighAfterCreate: () => void;
   handleStartWeighingFlow: () => void;
   handleCancelWeighingFlow: () => void;
   handleSaveWeighingResult: (record: MeasurementRecord, openDetails?: boolean) => void;
@@ -174,12 +177,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
   const [isPetProfileModalOpen, setIsPetProfileModalOpen] = useState(false);
   const [editingPet, setEditingPet] = useState<PetProfile | null>(null);
-  const [isPetWizardOpen, setIsPetWizardOpen] = useState(false);
-  const [petWizardInitialPetId, setPetWizardInitialPetId] = useState<string | null>(null);
-  const isPetWizardOpenRef = useRef<boolean>(false);
+  const pendingWeighAfterPetCreateRef = useRef<boolean>(false);
   const [weighingFlow, setWeighingFlow] = useState<WeighingFlowState>({ stage: 'closed' });
   const weighingFlowStageRef = useRef<'closed' | 'in_progress' | 'result'>('closed');
   const [activePetWeighId, setActivePetWeighId] = useState<string | null>(null);
+  const isPetWeighActiveRef = useRef<boolean>(false);
   const [activeHabitType, setActiveHabitType] = useState<HabitModalMode>(null);
   const [activeMealType, setActiveMealType] = useState<MealType>('lunch');
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
@@ -205,8 +207,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const latestRecord = records[0] ?? null;
 
   useEffect(() => {
-    isPetWizardOpenRef.current = isPetWizardOpen;
-  }, [isPetWizardOpen]);
+    isPetWeighActiveRef.current = Boolean(activePetWeighId);
+  }, [activePetWeighId]);
 
   useEffect(() => {
     weighingFlowStageRef.current = weighingFlow.stage;
@@ -226,7 +228,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     scaleService.onReading((newReading) => {
       setReading(newReading);
 
-      if (newReading.weightKg > 0 && !isPetWizardOpenRef.current) {
+      if (newReading.weightKg > 0 && !isPetWeighActiveRef.current) {
         const now = Date.now();
         const measurementDate = new Date(now);
         const calculated = calculateMetrics(
@@ -525,8 +527,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setFastingSessions(StorageService.getFastingSessions(user.id));
   };
 
+  const clearPendingPetWeighAfterCreate = () => {
+    pendingWeighAfterPetCreateRef.current = false;
+  };
+
+  const startPetWeighFlow = (petId: string) => {
+    isPetWeighActiveRef.current = true;
+    setErrorMessage(null);
+    if (status === 'disconnected' || status === 'error' || status === 'unsupported') {
+      setReading({ weightKg: 0, isStabilized: false });
+    }
+    setActivePetWeighId(petId);
+    if (isPassiveScanSupported && (status === 'disconnected' || status === 'error')) {
+      void handleStartPassiveScan();
+    }
+  };
+
   const handleSavePet = (pet: PetProfile) => {
     setPets(PetStorageService.savePet(pet));
+    const postAction = resolvePostPetCreateAction(
+      pendingWeighAfterPetCreateRef.current,
+      pet.id
+    );
+    pendingWeighAfterPetCreateRef.current = postAction.nextPending;
+    if (postAction.openWeighPetId) {
+      startPetWeighFlow(postAction.openWeighPetId);
+    }
   };
 
   const handleDeletePet = (petId: string) => {
@@ -535,13 +561,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const handleOpenWeighPet = (petId?: string) => {
-    const resolvedId = petId ?? pets[0]?.id ?? null;
-    if (resolvedId) {
-      setActivePetWeighId(resolvedId);
+    const target = resolveOpenWeighPetTarget(pets, petId);
+    if (target.action === 'open-weigh') {
+      pendingWeighAfterPetCreateRef.current = false;
+      startPetWeighFlow(target.petId);
       return;
     }
-    setPetWizardInitialPetId(null);
-    setIsPetWizardOpen(true);
+    pendingWeighAfterPetCreateRef.current = true;
+    setEditingPet(null);
+    setIsPetProfileModalOpen(true);
+  };
+
+  const handleClosePetWeigh = () => {
+    isPetWeighActiveRef.current = false;
+    scaleService.stopSimulation();
+    void handleDisconnect();
+    setActivePetWeighId(null);
   };
 
   const handleStartWeighingFlow = () => {
@@ -640,9 +675,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsPetProfileModalOpen,
     editingPet,
     setEditingPet,
-    isPetWizardOpen,
-    setIsPetWizardOpen,
-    petWizardInitialPetId,
     activeHabitType,
     setActiveHabitType,
     activeMealType,
@@ -694,6 +726,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     handleSavePet,
     handleDeletePet,
     handleOpenWeighPet,
+    handleClosePetWeigh,
+    clearPendingPetWeighAfterCreate,
     handleStartWeighingFlow,
     handleCancelWeighingFlow,
     handleSaveWeighingResult,

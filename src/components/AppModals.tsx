@@ -3,11 +3,9 @@ import { UserModal } from './UserModal';
 import { TrendChartModal } from './TrendChartModal';
 import { QuickActionSheet } from './QuickActionSheet';
 import { PetProfileModal } from './PetProfileModal';
-import { PetWeighWizardModal } from './PetWeighWizardModal';
 import { ManualWeightModal } from './ManualWeightModal';
 import { HabitQuickLogModal } from './HabitQuickLogModal';
 import { StorageService } from '../services/storage';
-import { scaleService } from '../services/bluetooth';
 import { useAppController } from '../context/AppControllerContext';
 
 export const AppModals: React.FC = () => {
@@ -16,10 +14,6 @@ export const AppModals: React.FC = () => {
     records,
     settings,
     privacyMode,
-    pets,
-    status,
-    reading,
-    isPassiveScanSupported,
     latestRecord,
     fastingSessions,
     isUserModalOpen,
@@ -37,9 +31,6 @@ export const AppModals: React.FC = () => {
     setIsPetProfileModalOpen,
     editingPet,
     setEditingPet,
-    isPetWizardOpen,
-    setIsPetWizardOpen,
-    petWizardInitialPetId,
     activeHabitType,
     setActiveHabitType,
     activeMealType,
@@ -49,9 +40,7 @@ export const AppModals: React.FC = () => {
     handleOpenWeighPet,
     handleSavePet,
     handleDeletePet,
-    handleStartPassiveScan,
-    handleConnect,
-    handleSavePetWeight,
+    clearPendingPetWeighAfterCreate,
     handleSaveManualRecord,
     handleSaveHabitLog,
     handleStartFasting,
@@ -99,29 +88,10 @@ export const AppModals: React.FC = () => {
         onClose={() => {
           setIsPetProfileModalOpen(false);
           setEditingPet(null);
+          clearPendingPetWeighAfterCreate();
         }}
         onSave={handleSavePet}
         onDelete={handleDeletePet}
-      />
-
-      <PetWeighWizardModal
-        isOpen={isPetWizardOpen}
-        pets={pets}
-        initialPetId={petWizardInitialPetId}
-        user={user}
-        status={status}
-        reading={reading}
-        isPassiveScanSupported={isPassiveScanSupported}
-        weightUnit={settings.weightUnit}
-        onClose={() => {
-          scaleService.stopSimulation();
-          setIsPetWizardOpen(false);
-        }}
-        onStartPassiveScan={handleStartPassiveScan}
-        onConnectGatt={handleConnect}
-        onSimulateWeight={(targetKg) => scaleService.startSimulation(targetKg)}
-        onCreatePet={handleSavePet}
-        onSavePetWeight={handleSavePetWeight}
       />
 
       <ManualWeightModal
