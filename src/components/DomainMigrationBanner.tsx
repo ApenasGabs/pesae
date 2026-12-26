@@ -68,6 +68,15 @@ export const DomainMigrationBanner: React.FC<DomainMigrationBannerProps> = ({
   const [state, setState] = useState<BannerState>({ kind: 'idle' });
   const pendingPopupRef = useRef<Window | null>(null);
   const sendingPayloadRef = useRef<MigrationPayload | null>(null);
+  const readyReceivedRef = useRef<boolean>(false);
+  const handshakeTimeoutRef = useRef<number | null>(null);
+
+  const clearHandshakeTimeout = useCallback(() => {
+    if (handshakeTimeoutRef.current !== null) {
+      window.clearTimeout(handshakeTimeoutRef.current);
+      handshakeTimeoutRef.current = null;
+    }
+  }, []);
 
   const showLegacyPrompt = shouldShowLegacyMigrationBanner();
 
@@ -170,6 +179,12 @@ export const DomainMigrationBanner: React.FC<DomainMigrationBannerProps> = ({
     };
   }, [finalizeImport]);
 
+  useEffect(() => {
+    return () => {
+      clearHandshakeTimeout();
+    };
+  }, [clearHandshakeTimeout]);
+
   // Listener no domínio legado (scale.apenasgabs.dev): responde READY e recebe ACK
   useEffect(() => {
     if (!showLegacyPrompt) return;
@@ -180,6 +195,7 @@ export const DomainMigrationBanner: React.FC<DomainMigrationBannerProps> = ({
       if (!data) return;
 
       if (data.type === MIGRATION_MESSAGE_TYPES.READY) {
+        readyReceivedRef.current = true;
         const target = pendingPopupRef.current;
         const payload = sendingPayloadRef.current;
         if (target && !target.closed && payload) {
@@ -189,6 +205,7 @@ export const DomainMigrationBanner: React.FC<DomainMigrationBannerProps> = ({
           );
         }
       } else if (data.type === MIGRATION_MESSAGE_TYPES.ACK) {
+        clearHandshakeTimeout();
         if (data.ok) {
           setState({ kind: 'sent_success' });
         } else {
@@ -196,6 +213,7 @@ export const DomainMigrationBanner: React.FC<DomainMigrationBannerProps> = ({
         }
         pendingPopupRef.current = null;
         sendingPayloadRef.current = null;
+        readyReceivedRef.current = false;
       }
     };
 
@@ -203,29 +221,57 @@ export const DomainMigrationBanner: React.FC<DomainMigrationBannerProps> = ({
     return () => {
       window.removeEventListener('message', handleLegacyMessage);
     };
-  }, [showLegacyPrompt]);
+  }, [clearHandshakeTimeout, showLegacyPrompt]);
 
   const handleStartMigration = async () => {
+    clearHandshakeTimeout();
     setState({ kind: 'sending' });
+    readyReceivedRef.current = false;
+    sendingPayloadRef.current = null;
+
+    // Abre a janela sincronamente no gesto de clique para evitar bloqueio de pop-up
+    const popupUrl = `${NEW_APP_ORIGIN}/?${MIGRATION_HANDSHAKE_PARAM}=${MIGRATION_HANDSHAKE_VALUE}`;
+    const popup = window.open(popupUrl, '_blank');
+    pendingPopupRef.current = popup;
+
     try {
       const payload = await collectLocalMigrationPayload();
       sendingPayloadRef.current = payload;
 
-      const popupUrl = `${NEW_APP_ORIGIN}/?${MIGRATION_HANDSHAKE_PARAM}=${MIGRATION_HANDSHAKE_VALUE}`;
-      const popup = window.open(popupUrl, '_blank');
-      if (popup) {
-        pendingPopupRef.current = popup;
+      if (!popup) {
+        const { hash, photosOmitted } = await encodeMigrationHash(payload);
+        setState({
+          kind: 'fallback_ready',
+          url: `${NEW_APP_ORIGIN}/${hash}`,
+          photosOmitted
+        });
         return;
       }
 
-      // Popup bloqueado: gera fallback via #migrate= comprimido (nunca enviado ao servidor)
-      const { hash, photosOmitted } = await encodeMigrationHash(payload);
-      setState({
-        kind: 'fallback_ready',
-        url: `${NEW_APP_ORIGIN}/${hash}`,
-        photosOmitted
-      });
+      if (readyReceivedRef.current && !popup.closed) {
+        popup.postMessage(
+          { type: MIGRATION_MESSAGE_TYPES.DATA, payload },
+          NEW_APP_ORIGIN
+        );
+      }
+
+      // Fallback automático caso o canal window.opener seja isolado pelo navegador/PWA
+      handshakeTimeoutRef.current = window.setTimeout(() => {
+        void (async () => {
+          const latestPayload = sendingPayloadRef.current;
+          if (!latestPayload) return;
+          const { hash, photosOmitted } = await encodeMigrationHash(latestPayload);
+          pendingPopupRef.current = null;
+          setState((prev) =>
+            prev.kind === 'sending'
+              ? { kind: 'fallback_ready', url: `${NEW_APP_ORIGIN}/${hash}`, photosOmitted }
+              : prev
+          );
+        })();
+      }, 6000);
     } catch (err) {
+      clearHandshakeTimeout();
+      pendingPopupRef.current = null;
       setState({
         kind: 'error',
         message: err instanceof Error ? err.message : 'Erro ao preparar os dados para transferência.'
@@ -296,7 +342,7 @@ export const DomainMigrationBanner: React.FC<DomainMigrationBannerProps> = ({
 
   if (state.kind === 'import_success') {
     return (
-      <div className="p-3.5 mb-4 bg-success-tint border border-success/40 rounded-2xl flex items-start gap-3">
+      <div className="p-3.5 mb-4 bg-success/10 border border-success/40 rounded-2xl flex items-start gap-3">
         <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" aria-hidden="true" />
         <div className="flex-1 text-xs text-text-secondary">
           <p className="font-bold text-text-primary mb-0.5">Seus dados estão no Pesaê!</p>
@@ -338,7 +384,7 @@ export const DomainMigrationBanner: React.FC<DomainMigrationBannerProps> = ({
 
   if (state.kind === 'sent_success') {
     return (
-      <div className="p-3.5 mb-4 bg-success-tint border border-success/40 rounded-2xl flex items-start gap-3">
+      <div className="p-3.5 mb-4 bg-success/10 border border-success/40 rounded-2xl flex items-start gap-3">
         <CheckCircle2 className="w-5 h-5 text-success shrink-0 mt-0.5" aria-hidden="true" />
         <div className="flex-1 text-xs text-text-secondary">
           <p className="font-bold text-text-primary mb-0.5">Transferência concluída!</p>

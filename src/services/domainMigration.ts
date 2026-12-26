@@ -128,6 +128,21 @@ export const shouldShowLegacyMigrationBanner = (
   return hasMigratableLocalData(storage);
 };
 
+const isUntouchedDefaultUser = (item: unknown): boolean => {
+  if (!isPlainRecord(item)) return false;
+  return (
+    item.id === 'default-user' &&
+    item.name === 'Meu Perfil' &&
+    item.gender === 'male' &&
+    item.heightCm === 175 &&
+    item.birthDate === '1995-06-15' &&
+    item.activityLevel === 'moderate' &&
+    (item.targetWeightKg === 72 || item.targetWeightKg === undefined) &&
+    !item.avatarColor &&
+    !item.avatarEmoji
+  );
+};
+
 export const hasMigratableLocalData = (
   storage: StorageLike | null = getDefaultStorage()
 ): boolean => {
@@ -137,6 +152,11 @@ export const hasMigratableLocalData = (
     if (!raw || raw.trim().length === 0) continue;
     try {
       const parsed = JSON.parse(raw);
+      if (key === 'smart_scale_users' && Array.isArray(parsed)) {
+        if (parsed.length > 1) return true;
+        if (parsed.length === 1 && !isUntouchedDefaultUser(parsed[0])) return true;
+        continue;
+      }
       if (Array.isArray(parsed) && parsed.length > 0) return true;
       if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) return true;
     } catch {
@@ -310,8 +330,18 @@ const mergeArrays = (
   existingRaw: string | null,
   incomingRaw: string
 ): { merged: Record<string, unknown>[]; added: number; duplicatesSkipped: number } => {
-  const existing = safeParseArray(existingRaw);
+  const rawExisting = safeParseArray(existingRaw);
   const incoming = safeParseArray(incomingRaw);
+
+  // Se o domínio novo tiver apenas o perfil padrão não editado criado no boot,
+  // substitui pelo(s) perfil(is) vindo(s) do domínio legado para não perder customizações.
+  const existing =
+    key === 'smart_scale_users' &&
+    rawExisting.length === 1 &&
+    isUntouchedDefaultUser(rawExisting[0]) &&
+    incoming.length > 0
+      ? []
+      : rawExisting;
 
   const seenIds = new Set<string>();
   const seenKeys = new Set<string>();
@@ -389,6 +419,8 @@ export const applyMigrationPayload = async (
   let duplicatesSkipped = 0;
   let photosImported = 0;
 
+  const hasRealLocalData = hasMigratableLocalData(storage);
+
   if (storage) {
     for (const key of MIGRATION_LOCAL_STORAGE_KEYS) {
       const incomingRaw = payload.localStorage[key];
@@ -411,10 +443,15 @@ export const applyMigrationPayload = async (
         if (key === 'smart_scale_measurements') measurementsAdded = result.added;
         if (key === 'smart_scale_pets') petsAdded = result.added;
       } else if (key === 'smart_scale_active_user_id') {
-        if (!storage.getItem(key)) {
+        const currentActiveId = storage.getItem(key);
+        if (!currentActiveId || (!hasRealLocalData && currentActiveId === 'default-user')) {
           storage.setItem(key, incomingRaw);
         }
-      } else if (key === 'smart_scale_settings' || key === 'smart_scale_sync_config') {
+      } else if (
+        key === 'smart_scale_settings' ||
+        key === 'smart_scale_sync_config' ||
+        key === 'smart_scale_habit_modules'
+      ) {
         const existingRaw = storage.getItem(key);
         if (!existingRaw) {
           storage.setItem(key, incomingRaw);

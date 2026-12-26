@@ -242,4 +242,63 @@ describe('domainMigration', () => {
       { id: 'u-new', name: 'Novo' }
     ]);
   });
+
+  it('ignora perfil default-user não customizado e importa perfil customizado sem falso conflito', async () => {
+    const untouchedTargetStorage = createMemoryStorage({
+      smart_scale_users: JSON.stringify([
+        {
+          id: 'default-user',
+          name: 'Meu Perfil',
+          gender: 'male',
+          heightCm: 175,
+          birthDate: '1995-06-15',
+          activityLevel: 'moderate',
+          targetWeightKg: 72.0,
+          createdAt: '2026-12-26T21:00:00.000Z'
+        }
+      ]),
+      smart_scale_active_user_id: 'default-user'
+    });
+
+    expect(hasMigratableLocalData(untouchedTargetStorage)).toBe(false);
+    expect(shouldShowLegacyMigrationBanner(LEGACY_APP_HOST, untouchedTargetStorage)).toBe(false);
+
+    const incoming: MigrationPayload = {
+      version: MIGRATION_PROTOCOL_VERSION,
+      sourceOrigin: LEGACY_APP_ORIGIN,
+      exportedAt: '2026-12-26T21:05:00.000Z',
+      localStorage: {
+        smart_scale_users: JSON.stringify([
+          {
+            id: 'default-user',
+            name: 'Gabriel',
+            gender: 'male',
+            heightCm: 180,
+            birthDate: '1995-06-15',
+            activityLevel: 'active',
+            targetWeightKg: 75,
+            createdAt: '2026-01-01T00:00:00.000Z'
+          }
+        ]),
+        smart_scale_active_user_id: 'default-user',
+        smart_scale_habit_modules: JSON.stringify({ 'default-user': ['water', 'fasting'] })
+      },
+      photos: []
+    };
+
+    expect(detectMigrationConflict(incoming, untouchedTargetStorage)).toBe(false);
+
+    const summary = await applyMigrationPayload(incoming, 'merge', {
+      storage: untouchedTargetStorage,
+      persistPhotos: false
+    });
+
+    expect(summary.usersAdded).toBe(1);
+    const savedUsers = JSON.parse(untouchedTargetStorage.getItem('smart_scale_users') || '[]');
+    expect(savedUsers).toHaveLength(1);
+    expect(savedUsers[0].name).toBe('Gabriel');
+    expect(JSON.parse(untouchedTargetStorage.getItem('smart_scale_habit_modules') || '{}')).toEqual({
+      'default-user': ['water', 'fasting']
+    });
+  });
 });
