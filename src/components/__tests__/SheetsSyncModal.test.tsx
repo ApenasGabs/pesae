@@ -81,7 +81,7 @@ describe('SheetsSyncModal', () => {
 
     expect(html).toContain('Conectar Google Sheets (OAuth)');
     expect(html).toContain('drive.file');
-    expect(html).toContain('SmartScale - Histórico');
+    expect(html).toContain('Pesaê - Histórico');
   });
 
   it('renderiza a tela Google Sheets com switches de opções e ação de desconexão quando conectado', () => {
@@ -119,7 +119,7 @@ describe('SheetsSyncModal', () => {
     expect(html).toContain('bg-surface glass-surface border border-border');
     expect(html).toContain('Cópia automática das pesagens');
     expect(html).toContain('Conectado');
-    expect(html).toContain('SmartScale — Marina');
+    expect(html).toContain('Pesaê — Marina');
     expect(html).toContain('142 linhas');
     expect(html).toContain('Abrir planilha');
     expect(html).toContain('Sincronizar agora');

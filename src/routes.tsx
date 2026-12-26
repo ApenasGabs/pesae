@@ -12,6 +12,7 @@ import {
   WeighingPage
 } from './pages';
 import { NativeUpdateBanner } from './components/NativeUpdateBanner';
+import { DomainMigrationBanner } from './components/DomainMigrationBanner';
 import { PageContainer } from './components/PageContainer';
 import { SheetsSyncModal } from './components/SheetsSyncModal';
 import { AppTab, useAppController, WeighingFlowState } from './context/AppControllerContext';
@@ -122,6 +123,7 @@ export const AppRoutes: React.FC<{ route: AppRouteId }> = ({ route }) => {
   const ActivePage = PAGE_BY_ROUTE[route];
   return (
     <PageContainer as="main" className="py-4 flex-1">
+      {!isFocusedFlow && <DomainMigrationBanner onDataImported={handleSyncDataChanged} />}
       {!isFocusedFlow && <NativeUpdateBanner otaResult={otaResult} />}
       <ActivePage />
     </PageContainer>

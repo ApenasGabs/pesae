@@ -19,8 +19,10 @@ import {
   getValidOAuthAccessToken
 } from './googleOAuth';
 
-export const SMARTSCALE_SPREADSHEET_TITLE = 'SmartScale - Histórico';
-export const SMARTSCALE_PHOTOS_FOLDER_TITLE = 'SmartScale - Fotos';
+export const LEGACY_SMARTSCALE_SPREADSHEET_TITLE = 'SmartScale - Histórico';
+export const LEGACY_SMARTSCALE_PHOTOS_FOLDER_TITLE = 'SmartScale - Fotos';
+export const SMARTSCALE_SPREADSHEET_TITLE = 'Pesaê - Histórico';
+export const SMARTSCALE_PHOTOS_FOLDER_TITLE = 'Pesaê - Fotos';
 
 const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files';
@@ -468,8 +470,8 @@ export class OAuthSheetsProvider implements SyncProvider {
       }
     }
 
-    // Busca planilha existente criada anteriormente pelo SmartScale (escopo drive.file)
-    const query = `name = '${SMARTSCALE_SPREADSHEET_TITLE}' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false`;
+    // Busca planilha existente criada anteriormente pelo Pesaê ou SmartScale legado (escopo drive.file)
+    const query = `(name = '${SMARTSCALE_SPREADSHEET_TITLE}' or name = '${LEGACY_SMARTSCALE_SPREADSHEET_TITLE}') and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false`;
     const searchUrl = `${DRIVE_FILES_API}?q=${encodeURIComponent(query)}&fields=files(id,name,webViewLink)&spaces=drive&pageSize=5`;
     const listRes = await googleApiFetch<DriveFilesListResponse>(
       searchUrl,
@@ -503,7 +505,7 @@ export class OAuthSheetsProvider implements SyncProvider {
       };
     }
 
-    // Cria nova planilha SmartScale - Histórico com as 3 abas padrão
+    // Cria nova planilha Pesaê - Histórico com as 3 abas padrão
     const requiredTabs = Object.keys(SHEET_SCHEMA_MAP) as SheetTabName[];
     const createdMeta = await googleApiFetch<SpreadsheetMetaResponse>(
       SHEETS_API_BASE,
@@ -647,7 +649,7 @@ export class OAuthSheetsProvider implements SyncProvider {
 
 /**
  * Helper extensível para envio opcional de fotos de progresso para a pasta
- * dedicada "SmartScale - Fotos" no Google Drive usando apenas o escopo drive.file.
+ * dedicada "Pesaê - Fotos" (ou legado "SmartScale - Fotos") no Google Drive usando apenas o escopo drive.file.
  */
 export const uploadProgressPhotoToDrive = async (
   blob: Blob,
@@ -657,7 +659,7 @@ export const uploadProgressPhotoToDrive = async (
 ): Promise<{ fileId: string; folderId: string }> => {
   const token = accessToken ?? (await getValidOAuthAccessToken());
 
-  const folderQuery = `name = '${SMARTSCALE_PHOTOS_FOLDER_TITLE}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
+  const folderQuery = `(name = '${SMARTSCALE_PHOTOS_FOLDER_TITLE}' or name = '${LEGACY_SMARTSCALE_PHOTOS_FOLDER_TITLE}') and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
   const folderSearch = await googleApiFetch<DriveFilesListResponse>(
     `${DRIVE_FILES_API}?q=${encodeURIComponent(folderQuery)}&fields=files(id,name)&spaces=drive&pageSize=1`,
     token,

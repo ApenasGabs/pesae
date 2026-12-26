@@ -53,9 +53,9 @@ export const buildPetReminderRRule = (reminder: PetReminderConfig): string => {
 export const buildPetReminderEventText = (
   pet: PetProfile
 ): { summary: string; description: string } => {
-  const summary = `Pesar ${pet.name} (SmartScale)`;
+  const summary = `Pesar ${pet.name} (Pesaê)`;
   const lines = [
-    `Lembrete recorrente do SmartScale para acompanhar o peso de ${pet.name}.`,
+    `Lembrete recorrente do Pesaê para acompanhar o peso de ${pet.name}.`,
     'Passo 1: Suba na balança segurando o pet.',
     'Passo 2: Coloque o pet no chão e suba sozinho para calcular o peso por tara.'
   ];
@@ -79,12 +79,12 @@ export const buildPetReminderIcs = (
   const endDate = new Date(startDate.getTime() + 15 * 60 * 1000);
   const rrule = buildPetReminderRRule(pet.reminder);
   const { summary, description } = buildPetReminderEventText(pet);
-  const uid = `smartscale-pet-${pet.id}@scale.apenasgabs.dev`;
+  const uid = `pesae-pet-${pet.id}@pesae.apenasgabs.dev`;
 
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//SmartScale PWA//Pet Weigh-In Reminder//PT-BR',
+    'PRODID:-//Pesaê//Pet Weigh-In Reminder//PT-BR',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',

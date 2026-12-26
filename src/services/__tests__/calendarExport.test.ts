@@ -48,9 +48,9 @@ describe('calendarExport service', () => {
     expect(ics).toContain('BEGIN:VCALENDAR\r\n');
     expect(ics).toContain('VERSION:2.0\r\n');
     expect(ics).toContain('BEGIN:VEVENT\r\n');
-    expect(ics).toContain('UID:smartscale-pet-pet-luna@scale.apenasgabs.dev\r\n');
+    expect(ics).toContain('UID:pesae-pet-pet-luna@pesae.apenasgabs.dev\r\n');
     expect(ics).toContain('RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=SA\r\n');
-    expect(ics).toContain('SUMMARY:Pesar Luna\\, a Gata (SmartScale)\r\n');
+    expect(ics).toContain('SUMMARY:Pesar Luna\\, a Gata (Pesaê)\r\n');
     expect(ics).toContain('Pesar antes da ração\\; checar vermífugo');
     expect(ics).toContain('BEGIN:VALARM\r\n');
     expect(ics).toContain('TRIGGER:-PT15M\r\n');

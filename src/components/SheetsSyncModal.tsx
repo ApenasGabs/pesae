@@ -494,8 +494,8 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
 
   const connectionSubtitle = isConnected
     ? userName
-      ? `Planilha "SmartScale — ${userName}"`
-      : 'Planilha "SmartScale - Histórico"'
+      ? `Planilha "Pesaê — ${userName}"`
+      : 'Planilha "Pesaê - Histórico"'
     : 'Nenhuma planilha conectada';
 
   const linesSuffix =
@@ -771,7 +771,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
                     </h3>
                     <p className="text-xs text-text-muted mt-1">
                       Cria e sincroniza automaticamente a planilha{' '}
-                      <code className="text-text-primary">SmartScale - Histórico</code> com abas{' '}
+                      <code className="text-text-primary">Pesaê - Histórico</code> com abas{' '}
                       <code className="text-text-primary">Medicoes</code>,{' '}
                       <code className="text-text-primary">Perfil</code> e{' '}
                       <code className="text-text-primary">Habitos</code>.
@@ -782,7 +782,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
                     <ShieldCheck className="w-4 h-4 text-success shrink-0 mt-0.5" />
                     <span>
                       <strong>Privacidade estrita:</strong> utiliza exclusivamente o escopo{' '}
-                      <code className="text-brand dark:text-text-primary">drive.file</code>. O SmartScale acessa apenas a
+                      <code className="text-brand dark:text-text-primary">drive.file</code>. O Pesaê acessa apenas a
                       planilha criada pelo próprio app, sem leitura de outros arquivos do seu Google Drive.
                     </span>
                   </div>

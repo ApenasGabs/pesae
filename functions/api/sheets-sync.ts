@@ -43,6 +43,7 @@ const isAllowedCorsOrigin = (origin: string): boolean => {
   if (!origin) return false;
   if (
     origin === 'https://scale.apenasgabs.dev' ||
+    origin === 'https://pesae.apenasgabs.dev' ||
     origin === 'https://smart-scale-pwa.pages.dev' ||
     origin === 'https://localhost' ||
     origin === 'capacitor://localhost'
@@ -592,7 +593,7 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
 
     return jsonResponse(request, {
       ok: true,
-      service: 'SmartScale Sheets Worker',
+      service: 'Pesaê Sheets Worker',
       configured: Boolean(serviceAccountEmail),
       serviceAccountEmail,
       templateSpreadsheetUrl: env.TEMPLATE_SPREADSHEET_URL?.trim() || ''

@@ -18,7 +18,7 @@ export const AboutPage: React.FC = () => {
 
       <div className="space-y-3 leading-relaxed text-xs">
         <p>
-          O <strong>SmartScale PWA</strong> foi desenvolvido para conectar diretamente a balanças corporais inteligentes baseadas no protocolo <strong>Chipsea / OKOK</strong> através da <strong>Web Bluetooth API</strong>.
+          O <strong>Pesaê</strong> foi desenvolvido para conectar diretamente a balanças corporais inteligentes baseadas no protocolo <strong>Chipsea / OKOK</strong> através da <strong>Web Bluetooth API</strong>.
         </p>
         <div className="p-3.5 bg-bg-app border border-border rounded-xl space-y-1.5">
           <h4 className="font-semibold text-text-primary text-xs">Diferenciais e Garantias:</h4>

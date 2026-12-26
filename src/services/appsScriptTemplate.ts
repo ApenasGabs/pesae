@@ -22,7 +22,7 @@ export const buildAppsScriptTemplate = (options: AppsScriptTemplateOptions = {})
   const perfilHeaders = JSON.stringify(PERFIL_SHEET_HEADERS);
   const habitosHeaders = JSON.stringify(HABITOS_SHEET_HEADERS);
 
-  return `// SmartScale PWA — Sincronização Google Sheets (v${APPS_SCRIPT_TEMPLATE_VERSION})
+  return `// Pesaê — Sincronização Google Sheets (v${APPS_SCRIPT_TEMPLATE_VERSION})
 const SECRET_TOKEN = ${tokenLiteral};
 const SHEETS = {
   Medicoes: ${medicoesHeaders},
@@ -31,7 +31,7 @@ const SHEETS = {
 };
 
 function doGet() {
-  return jsonOut_({ ok: true, service: 'SmartScale Sync', version: '${APPS_SCRIPT_TEMPLATE_VERSION}' });
+  return jsonOut_({ ok: true, service: 'Pesaê Sync', version: '${APPS_SCRIPT_TEMPLATE_VERSION}' });
 }
 
 function doPost(e) {

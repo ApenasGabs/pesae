@@ -41,7 +41,7 @@ export const ImportExportView: React.FC<ImportExportViewProps> = ({
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `smart-scale-history-${new Date().toISOString().split('T')[0]}.csv`;
+    anchor.download = `pesae-historico-${new Date().toISOString().split('T')[0]}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
 

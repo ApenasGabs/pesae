@@ -68,7 +68,7 @@ export const PwaInstallBanner: React.FC = () => {
             <Smartphone className="w-5 h-5" />
           </div>
           <div>
-            <h4 className="text-xs font-bold text-text-primary">Instalar SmartScale PWA</h4>
+            <h4 className="text-xs font-bold text-text-primary">Instalar Pesaê</h4>
             <p className="text-[11px] text-text-secondary">Tenha acesso rápido e 100% offline direto da sua tela inicial</p>
           </div>
         </div>
