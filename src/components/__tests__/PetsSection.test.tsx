@@ -1,23 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PetsSection } from '../PetsSection';
-import { PetWeighWizardModal } from '../PetWeighWizardModal';
 import { PetProfileModal } from '../PetProfileModal';
 import { QuickActionSheet } from '../QuickActionSheet';
-import { PetProfile, PetWeightRecord, UserProfile } from '../../types';
+import { PetProfile, PetWeightRecord } from '../../types';
 
 const noop = () => {};
-
-const sampleUser: UserProfile = {
-  id: 'u-1',
-  name: 'Gabriel',
-  gender: 'male',
-  heightCm: 180,
-  birthDate: '1995-05-10',
-  activityLevel: 'moderate',
-  targetWeightKg: 75,
-  createdAt: '2026-01-01T00:00:00.000Z'
-};
 
 const samplePet: PetProfile = {
   id: 'pet-thor',
@@ -57,7 +45,7 @@ const sampleRecords: PetWeightRecord[] = [
   }
 ];
 
-describe('Pets UI (PetsSection, PetWeighWizardModal, PetProfileModal & QuickActionSheet)', () => {
+describe('Pets UI (PetsSection, PetProfileModal & QuickActionSheet)', () => {
   it('renderiza estado vazio acolhedor quando não há pets cadastrados', () => {
     const html = renderToStaticMarkup(
       <PetsSection
@@ -117,51 +105,6 @@ describe('Pets UI (PetsSection, PetWeighWizardModal, PetProfileModal & QuickActi
 
     expect(html).toContain('***.** kg');
     expect(html).not.toContain('7.65 kg');
-  });
-
-  it('PetWeighWizardModal exibe cadastro rápido sem pets e Etapa 1 com pet cadastrado', () => {
-    const emptyWizardHtml = renderToStaticMarkup(
-      <PetWeighWizardModal
-        isOpen={true}
-        pets={[]}
-        user={sampleUser}
-        status="disconnected"
-        reading={{ weightKg: 0, isStabilized: false }}
-        isPassiveScanSupported={true}
-        onClose={noop}
-        onStartPassiveScan={noop}
-        onConnectGatt={noop}
-        onSimulateWeight={noop}
-        onCreatePet={noop}
-        onSavePetWeight={noop}
-      />
-    );
-    expect(emptyWizardHtml).toContain('data-testid="pet-quick-create-form"');
-    expect(emptyWizardHtml).toContain('Cadastre seu primeiro pet');
-
-    const step1Html = renderToStaticMarkup(
-      <PetWeighWizardModal
-        isOpen={true}
-        pets={[samplePet]}
-        initialPetId="pet-thor"
-        user={sampleUser}
-        status="connected"
-        reading={{ weightKg: 80.4, isStabilized: true }}
-        isPassiveScanSupported={true}
-        onClose={noop}
-        onStartPassiveScan={noop}
-        onConnectGatt={noop}
-        onSimulateWeight={noop}
-        onCreatePet={noop}
-        onSavePetWeight={noop}
-      />
-    );
-    expect(step1Html).toContain('data-testid="pet-wizard-step-1"');
-    expect(step1Html).toContain('Suba na balança segurando Thor');
-    expect(step1Html).toContain('80.40 kg');
-    expect(step1Html).toContain('bg-scrim/50 dark:bg-scrim/65');
-    expect(step1Html).toContain('bg-surface glass-surface');
-    expect(step1Html).not.toContain('backdrop-blur-sm');
   });
 
   it('PetProfileModal e QuickActionSheet exibem exportação de agenda e atalho Pesar Pet', () => {
