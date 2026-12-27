@@ -19,6 +19,7 @@ describe('SheetsSyncModal', () => {
   });
 
   it('renderiza o fluxo limpo de conexão com conta Google sem expor abas técnicas em produção', () => {
+    vi.stubEnv('DEV', false);
     const status: SyncStatus = { kind: 'unconfigured', pendingCount: 0 };
     const html = renderToStaticMarkup(
       <SheetsSyncModal
@@ -43,6 +44,7 @@ describe('SheetsSyncModal', () => {
   });
 
   it('prioriza Google OAuth como provedor padrão quando VITE_GOOGLE_CLIENT_ID está configurado', () => {
+    vi.stubEnv('DEV', false);
     vi.stubEnv('VITE_GOOGLE_CLIENT_ID', '123456-test.apps.googleusercontent.com');
     const status: SyncStatus = { kind: 'unconfigured', pendingCount: 0 };
     const html = renderToStaticMarkup(
@@ -60,6 +62,7 @@ describe('SheetsSyncModal', () => {
   });
 
   it('renderiza o botão Conectar Google Sheets (OAuth) quando o provedor OAuth está ativo', () => {
+    vi.stubEnv('DEV', false);
     localStorage.setItem(
       'smart_scale_sync_config',
       JSON.stringify({

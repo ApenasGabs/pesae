@@ -155,14 +155,17 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
   userName,
   recordsCount
 }) => {
+  const isDev = import.meta.env.DEV;
+  const resolveEffectiveProvider = (raw?: string): SyncProviderId => {
+    if (!isDev) return 'google_oauth';
+    if (raw === 'apps_script') return 'apps_script';
+    if (raw === 'google_oauth') return 'google_oauth';
+    return 'service_account';
+  };
+
   const initialConfig = useMemo(() => sheetsSyncService.getConfig(), []);
   const initialStoredToken = useMemo(() => getStoredOAuthToken(), []);
-  const initialProvider: SyncProviderId =
-    initialConfig.provider === 'apps_script'
-      ? 'apps_script'
-      : initialConfig.provider === 'google_oauth'
-        ? 'google_oauth'
-        : 'service_account';
+  const initialProvider: SyncProviderId = resolveEffectiveProvider(initialConfig.provider);
   const initialHasTarget =
     initialProvider === 'service_account'
       ? Boolean(initialConfig.spreadsheetUrl || initialConfig.spreadsheetId)
@@ -209,12 +212,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const current = sheetsSyncService.getConfig();
-    const resolvedProvider: SyncProviderId =
-      current.provider === 'apps_script'
-        ? 'apps_script'
-        : current.provider === 'google_oauth'
-          ? 'google_oauth'
-          : 'service_account';
+    const resolvedProvider: SyncProviderId = resolveEffectiveProvider(current.provider);
     setProvider(resolvedProvider);
     setSpreadsheetUrl(current.spreadsheetUrl ?? '');
     setWebAppUrl(current.webAppUrl);
@@ -268,7 +266,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
         : appsScriptCheck.valid;
   const activeValidationError =
     provider === 'google_oauth'
-      ? 'Conecte sua conta Google usando o botão acima para provisionar a planilha.'
+      ? 'Conecte sua conta Google usando o botão acima para criar ou conectar a planilha.'
       : provider === 'service_account'
         ? sheetCheck.error
         : appsScriptCheck.error;
@@ -317,7 +315,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
     } catch (err: unknown) {
       setFeedback({
         kind: 'error',
-        message: err instanceof Error ? err.message : 'Falha ao conectar com o Google OAuth.'
+        message: err instanceof Error ? err.message : 'Falha ao conectar com sua conta Google.'
       });
     } finally {
       setIsConnectingOAuth(false);

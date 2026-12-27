@@ -842,7 +842,7 @@ export const MeasurementDetails: React.FC<MeasurementDetailsProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               <div className="p-2.5 rounded-xl bg-bg-app/70 border border-border">
-                <span className="text-[10px] text-text-muted block">Idade</span>
+                <span className="text-xs text-text-muted block">Idade</span>
                 <strong className="text-text-primary">{snapshot.age} anos</strong>
               </div>
               <div className="p-2.5 rounded-xl bg-bg-app/70 border border-border">

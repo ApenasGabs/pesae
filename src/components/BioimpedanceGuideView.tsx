@@ -601,7 +601,7 @@ export const BioimpedanceGuideView: React.FC<BioimpedanceGuideViewProps> = ({
                 </div>
                 <p className="text-xs text-text-secondary leading-relaxed">{item.note}</p>
                 <details className="pt-0.5">
-                  <summary className="text-[11px] font-semibold text-brand dark:text-text-primary cursor-pointer select-none">
+                  <summary className="text-xs font-semibold text-brand dark:text-text-primary cursor-pointer select-none">
                     Ver fórmula detalhada
                   </summary>
                   <code className="mt-1.5 block text-xs font-mono text-brand dark:text-text-primary bg-surface border border-border rounded-lg px-2.5 py-1.5 overflow-x-auto">
