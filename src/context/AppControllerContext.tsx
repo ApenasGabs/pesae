@@ -31,7 +31,9 @@ import { applyThemeToDocument, subscribeToSystemTheme } from '../services/theme'
 import { PhotoStorageService } from '../services/photoStorage';
 import { calculateAge, calculateMetrics } from '../services/bioimpedance';
 import { BluetoothScaleService, scaleService } from '../services/bluetooth';
+import { App as CapacitorApp } from '@capacitor/app';
 import { sheetsSyncService } from '../services/sheetsSync';
+import { isNativeCapacitor } from '../services/googleOAuth';
 import { syncReminderNotifications } from '../services/notifications';
 import {
   checkAndApplyOtaUpdate,
@@ -366,6 +368,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
+  const handleSyncDataChanged = useCallback(() => {
+    const allUsers = StorageService.getUsers();
+    const active = StorageService.getActiveUser();
+    const nextSettings = StorageService.getSettings();
+    const nextPets = PetStorageService.getPets();
+    setUsers(allUsers);
+    setUser(active);
+    setSettings(nextSettings);
+    setRecords(StorageService.getMeasurements(active.id));
+    setHabitLogs(StorageService.getHabitLogs(active.id));
+    setFastingSessions(StorageService.getFastingSessions(active.id));
+    setEnabledHabitModules(StorageService.getEnabledHabitModules(active.id));
+    setPets(nextPets);
+    setPetMeasurements(PetStorageService.getPetMeasurements());
+    setSyncStatus(sheetsSyncService.getStatus());
+  }, []);
+
   useEffect(() => {
     const unsubscribeStatus = sheetsSyncService.subscribeStatus(setSyncStatus);
     const cleanupOnline = sheetsSyncService.initAutoSyncListeners(() => {
@@ -382,10 +401,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .completeGoogleOAuthCallback(window.location.href)
         .then((handled) => {
           if (!handled) return;
-          const currentActive = StorageService.getActiveUser();
-          setUsers(StorageService.getUsers());
-          setUser(currentActive);
-          setRecords(StorageService.getMeasurements(currentActive.id));
+          handleSyncDataChanged();
           const cleanUrl = `${window.location.pathname}${window.location.hash}`;
           window.history.replaceState(window.history.state ?? {}, document.title, cleanUrl);
         })
@@ -395,11 +411,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
     }
 
+    let appUrlOpenListener: { remove: () => Promise<void> } | null = null;
+    let mounted = true;
+
+    const handleNativeAppUrl = (url: string) => {
+      if (!url) return;
+      void sheetsSyncService
+        .handleNativeOAuthAppUrl(url)
+        .then(({ handled, completedSync }) => {
+          if (!handled || !completedSync || !mounted) return;
+          handleSyncDataChanged();
+        })
+        .catch((err: unknown) => {
+          if (!mounted) return;
+          const msg =
+            err instanceof Error
+              ? err.message
+              : 'Não foi possível concluir a conexão com sua conta Google.';
+          setErrorMessage(msg);
+        });
+    };
+
+    if (isNativeCapacitor() && typeof CapacitorApp?.addListener === 'function') {
+      void CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+        handleNativeAppUrl(url);
+      })
+        .then((handle) => {
+          if (!mounted) {
+            void handle.remove().catch(() => undefined);
+            return;
+          }
+          appUrlOpenListener = handle;
+        })
+        .catch(() => undefined);
+
+      if (typeof CapacitorApp.getLaunchUrl === 'function') {
+        void CapacitorApp.getLaunchUrl()
+          .then((launch) => {
+            if (mounted && launch?.url) {
+              handleNativeAppUrl(launch.url);
+            }
+          })
+          .catch(() => undefined);
+      }
+    }
+
     return () => {
+      mounted = false;
       unsubscribeStatus();
       cleanupOnline();
+      if (appUrlOpenListener) {
+        void appUrlOpenListener.remove().catch(() => undefined);
+      }
     };
-  }, []);
+  }, [handleSyncDataChanged]);
 
   const handleStartPassiveScan = async () => {
     setErrorMessage(null);
@@ -482,23 +547,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // Mantém itens na fila para retry automático
       });
     }
-  };
-
-  const handleSyncDataChanged = () => {
-    const allUsers = StorageService.getUsers();
-    const active = StorageService.getActiveUser();
-    const nextSettings = StorageService.getSettings();
-    const nextPets = PetStorageService.getPets();
-    setUsers(allUsers);
-    setUser(active);
-    setSettings(nextSettings);
-    setRecords(StorageService.getMeasurements(active.id));
-    setHabitLogs(StorageService.getHabitLogs(active.id));
-    setFastingSessions(StorageService.getFastingSessions(active.id));
-    setEnabledHabitModules(StorageService.getEnabledHabitModules(active.id));
-    setPets(nextPets);
-    setPetMeasurements(PetStorageService.getPetMeasurements());
-    setSyncStatus(sheetsSyncService.getStatus());
   };
 
   const handleDeleteRecord = (id: string) => {

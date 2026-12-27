@@ -76,7 +76,7 @@ O Pesaê suporta três modos de sincronização offline-first com o Google Sheet
 3. Configure a **Tela de permissão OAuth** (External) adicionando apenas o escopo `https://www.googleapis.com/auth/drive.file`.
 4. Em **Credenciais > Criar credenciais > ID do cliente OAuth**:
    - **Aplicativo da Web (PWA):** adicione suas origens autorizadas (ex: `https://pesae.apenasgabs.dev`, `https://scale.apenasgabs.dev`, `http://localhost:5173`) e copie o Client ID para `VITE_GOOGLE_CLIENT_ID`.
-   - **Android / Capacitor (opcional):** crie um Client ID OAuth com redirect URI `com.apenasgabs.smartscale:/oauth2redirect` e defina `VITE_GOOGLE_ANDROID_CLIENT_ID` (ou reutilize `VITE_GOOGLE_OAUTH_REDIRECT_URI`).
+   - **Android / Capacitor (opcional):** no APK padrão, o login usa automaticamente a ponte web (`https://pesae.apenasgabs.dev/?native_oauth=1`) com retorno via `dev.apenasgabs.pesae://oauth-callback`. Se preferir usar um Client ID Android dedicado, configure o redirect URI `dev.apenasgabs.pesae:/oauth2redirect` e defina `VITE_GOOGLE_ANDROID_CLIENT_ID` (ou reutilize `VITE_GOOGLE_OAUTH_REDIRECT_URI`).
 5. Defina `VITE_GOOGLE_CLIENT_ID` nas variáveis de ambiente do build (ex: `.env.local` ou Cloudflare Pages).
 
 ---

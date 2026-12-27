@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'dev.apenasgabs.smartscale',
+  appId: 'dev.apenasgabs.pesae',
   appName: 'Pesaê',
   webDir: 'dist',
   server: {

@@ -26,10 +26,12 @@ import {
   parseRowTimestamp
 } from './storage';
 import {
+  GoogleOAuthTokenState,
   connectGoogleOAuth as startGoogleOAuth,
   disconnectGoogleOAuth as revokeGoogleOAuth,
   handleOAuthCallbackUrl,
-  isGoogleOAuthConfigured
+  isGoogleOAuthConfigured,
+  resolveNativeOAuthAppUrl
 } from './googleOAuth';
 import { OAuthSheetsProvider, ProvisionedSpreadsheet } from './oauthSheetsProvider';
 
@@ -647,8 +649,9 @@ export class SheetsSyncService {
     return this.serviceAccountProvider;
   }
 
-  async connectGoogleOAuth(): Promise<ProvisionedSpreadsheet> {
-    const tokenState = await startGoogleOAuth();
+  private async provisionOAuthSpreadsheet(
+    tokenState: GoogleOAuthTokenState
+  ): Promise<ProvisionedSpreadsheet> {
     const current = this.getConfig();
     const provisioned = await this.oauthProvider.ensureSpreadsheet(
       { ...current, provider: 'google_oauth' },
@@ -665,6 +668,11 @@ export class SheetsSyncService {
     });
 
     return provisioned;
+  }
+
+  async connectGoogleOAuth(): Promise<ProvisionedSpreadsheet> {
+    const tokenState = await startGoogleOAuth();
+    return this.provisionOAuthSpreadsheet(tokenState);
   }
 
   async disconnectGoogleOAuth(): Promise<void> {
@@ -685,23 +693,25 @@ export class SheetsSyncService {
     const tokenState = await handleOAuthCallbackUrl(callbackUrl);
     if (!tokenState) return false;
 
-    const current = this.getConfig();
-    const provisioned = await this.oauthProvider.ensureSpreadsheet(
-      { ...current, provider: 'google_oauth' },
-      tokenState.accessToken
-    );
-
-    this.saveConfig({
-      ...current,
-      provider: 'google_oauth',
-      enabled: true,
-      spreadsheetId: provisioned.spreadsheetId,
-      spreadsheetUrl: provisioned.spreadsheetUrl,
-      lastError: undefined
-    });
-
+    await this.provisionOAuthSpreadsheet(tokenState);
     await this.syncNow({ force: true });
     return true;
+  }
+
+  async handleNativeOAuthAppUrl(
+    callbackUrl: string
+  ): Promise<{ handled: boolean; completedSync: boolean }> {
+    const resolution = await resolveNativeOAuthAppUrl(callbackUrl);
+    if (!resolution.handled) {
+      return { handled: false, completedSync: false };
+    }
+    if (resolution.delegatedToPendingConnect || !resolution.tokenState) {
+      return { handled: true, completedSync: false };
+    }
+
+    await this.provisionOAuthSpreadsheet(resolution.tokenState);
+    await this.syncNow({ force: true });
+    return { handled: true, completedSync: true };
   }
 
   getConfig(): SyncConfig {
