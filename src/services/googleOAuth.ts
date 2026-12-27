@@ -1,4 +1,5 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 
 export const GOOGLE_DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const GOOGLE_GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
@@ -6,9 +7,17 @@ const GOOGLE_OAUTH_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_OAUTH_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 
+export const NATIVE_APP_ID = 'dev.apenasgabs.pesae';
+export const NATIVE_OAUTH_CALLBACK_URL = `${NATIVE_APP_ID}://oauth-callback`;
+export const DEFAULT_NATIVE_OAUTH_BRIDGE_ORIGIN = 'https://pesae.apenasgabs.dev';
+export const NATIVE_OAUTH_QUERY_PARAM = 'native_oauth';
+const NATIVE_OAUTH_BRIDGE_TTL_MS = 15 * 60_000;
+const NATIVE_BROWSER_CLOSE_GRACE_MS = 600;
+
 export const GOOGLE_OAUTH_STORAGE_KEYS = {
   TOKEN: 'smart_scale_google_oauth_token',
-  PKCE: 'smart_scale_google_oauth_pkce'
+  PKCE: 'smart_scale_google_oauth_pkce',
+  NATIVE_BRIDGE_STATE: 'smart_scale_google_oauth_native_state'
 } as const;
 
 export interface GoogleOAuthTokenState {
@@ -24,6 +33,17 @@ interface PkcePendingSession {
   codeVerifier: string;
   redirectUri: string;
   createdAtMs: number;
+}
+
+interface NativeBridgePendingSession {
+  state: string;
+  createdAtMs: number;
+}
+
+interface PendingNativeOAuthWaiter {
+  resolve: (token: GoogleOAuthTokenState) => void;
+  reject: (error: Error) => void;
+  cleanup: () => void;
 }
 
 interface GisTokenResponse {
@@ -54,9 +74,13 @@ interface GoogleAccountsWindow extends Window {
 }
 
 let gisScriptLoadPromise: Promise<void> | null = null;
+let pendingNativeOAuthWaiter: PendingNativeOAuthWaiter | null = null;
 
 const normalizeEnvValue = (val: unknown): string =>
   typeof val === 'string' ? val.trim() : '';
+
+export const hasDedicatedAndroidClientId = (): boolean =>
+  Boolean(normalizeEnvValue(import.meta.env.VITE_GOOGLE_ANDROID_CLIENT_ID));
 
 export const getGoogleClientId = (): string => {
   if (isNativeCapacitor()) {
@@ -77,19 +101,111 @@ export const isNativeCapacitor = (): boolean => {
   }
 };
 
+export const shouldUseNativeWebOAuthBridge = (): boolean =>
+  isNativeCapacitor() && !hasDedicatedAndroidClientId();
+
+export const getNativeOAuthBridgeOrigin = (): string => {
+  const envOrigin = normalizeEnvValue(import.meta.env.VITE_NATIVE_OAUTH_BRIDGE_ORIGIN);
+  if (envOrigin) {
+    try {
+      const parsed = new URL(envOrigin);
+      if (parsed.protocol === 'https:') {
+        return parsed.origin;
+      }
+    } catch {
+      // Fallback para o domínio oficial de produção
+    }
+  }
+  return DEFAULT_NATIVE_OAUTH_BRIDGE_ORIGIN;
+};
+
+export const buildNativeOAuthBridgeUrl = (
+  state: string,
+  bridgeOrigin = getNativeOAuthBridgeOrigin()
+): string => {
+  const url = new URL(bridgeOrigin);
+  url.pathname = '/';
+  url.searchParams.set(NATIVE_OAUTH_QUERY_PARAM, '1');
+  url.searchParams.set('state', state);
+  return url.toString();
+};
+
+export const getNativeOAuthBridgeRequestParams = (
+  search = typeof window !== 'undefined' ? window.location.search : ''
+): { isBridge: boolean; state: string } => {
+  if (!search) {
+    return { isBridge: false, state: '' };
+  }
+  const params = new URLSearchParams(search);
+  return {
+    isBridge: params.get(NATIVE_OAUTH_QUERY_PARAM) === '1',
+    state: (params.get('state') ?? '').trim()
+  };
+};
+
+export const isNativeOAuthBridgeRequest = (
+  search = typeof window !== 'undefined' ? window.location.search : ''
+): boolean => getNativeOAuthBridgeRequestParams(search).isBridge;
+
+export const buildNativeOAuthCallbackUrl = (options: {
+  state: string;
+  accessToken?: string;
+  expiresIn?: number;
+  error?: string;
+  scope?: string;
+}): string => {
+  const fragmentParams = new URLSearchParams();
+
+  if (options.error) {
+    fragmentParams.set('error', options.error);
+    if (options.state.trim()) {
+      fragmentParams.set('state', options.state.trim());
+    }
+    return `${NATIVE_OAUTH_CALLBACK_URL}#${fragmentParams.toString()}`;
+  }
+
+  const expiresInSec =
+    typeof options.expiresIn === 'number' &&
+    Number.isFinite(options.expiresIn) &&
+    options.expiresIn > 0
+      ? Math.floor(options.expiresIn)
+      : 3600;
+
+  fragmentParams.set('access_token', options.accessToken ?? '');
+  fragmentParams.set('expires_in', String(expiresInSec));
+  fragmentParams.set('state', options.state.trim());
+  if (options.scope?.trim()) {
+    fragmentParams.set('scope', options.scope.trim());
+  }
+
+  return `${NATIVE_OAUTH_CALLBACK_URL}#${fragmentParams.toString()}`;
+};
+
+export const isNativeOAuthCallbackUrl = (callbackUrl: string): boolean => {
+  try {
+    const parsed = new URL(callbackUrl);
+    return (
+      parsed.protocol === `${NATIVE_APP_ID}:` &&
+      (parsed.host === 'oauth-callback' || parsed.hostname === 'oauth-callback')
+    );
+  } catch {
+    return false;
+  }
+};
+
 export const getGoogleOAuthRedirectUri = (): string => {
   const envRedirect = normalizeEnvValue(import.meta.env.VITE_GOOGLE_OAUTH_REDIRECT_URI);
   if (envRedirect) return envRedirect;
 
   if (isNativeCapacitor()) {
-    return 'com.apenasgabs.smartscale:/oauth2redirect';
+    return `${NATIVE_APP_ID}:/oauth2redirect`;
   }
 
   if (typeof window !== 'undefined' && window.location) {
     return `${window.location.origin}${window.location.pathname}`;
   }
 
-  return 'https://scale.apenasgabs.dev/';
+  return `${DEFAULT_NATIVE_OAUTH_BRIDGE_ORIGIN}/`;
 };
 
 export const validateGrantedScope = (grantedScope?: string): boolean => {
@@ -163,15 +279,35 @@ export const computePkceChallenge = async (codeVerifier: string): Promise<string
   return base64UrlEncode(new Uint8Array(digest));
 };
 
+export const createNativeOAuthBridgeSession = (
+  nowMs = Date.now(),
+  bridgeOrigin = getNativeOAuthBridgeOrigin()
+): { state: string; bridgeUrl: string } => {
+  const clientId = getGoogleClientId();
+  if (!clientId) {
+    throw new Error('A conexão com o Google não está disponível neste ambiente.');
+  }
+
+  const state = generateRandomBase64Url(24);
+  const session: NativeBridgePendingSession = {
+    state,
+    createdAtMs: nowMs
+  };
+  localStorage.setItem(GOOGLE_OAUTH_STORAGE_KEYS.NATIVE_BRIDGE_STATE, JSON.stringify(session));
+
+  return {
+    state,
+    bridgeUrl: buildNativeOAuthBridgeUrl(state, bridgeOrigin)
+  };
+};
+
 export const createPkceSession = async (
   redirectUri = getGoogleOAuthRedirectUri(),
   nowMs = Date.now()
 ): Promise<{ authUrl: string; state: string }> => {
   const clientId = getGoogleClientId();
   if (!clientId) {
-    throw new Error(
-      'A conexão com o Google não está disponível neste ambiente.'
-    );
+    throw new Error('A conexão com o Google não está disponível neste ambiente.');
   }
 
   const state = generateRandomBase64Url(24);
@@ -249,7 +385,9 @@ export const exchangePkceCode = async (
   });
 
   if (!response.ok) {
-    throw new Error(`Não foi possível concluir o login com o Google (${response.status}). Tente novamente.`);
+    throw new Error(
+      `Não foi possível concluir o login com o Google (${response.status}). Tente novamente.`
+    );
   }
 
   const data = (await response.json()) as {
@@ -390,21 +528,28 @@ export const loadGoogleIdentityScript = (timeoutMs = 10_000): Promise<void> => {
 };
 
 export const requestAccessTokenViaGis = async (
-  prompt: '' | 'consent' | 'select_account' = 'consent'
+  prompt: '' | 'consent' | 'select_account' = 'consent',
+  options?: { persistToken?: boolean }
 ): Promise<GoogleOAuthTokenState> => {
   const clientId = getGoogleClientId();
   if (!clientId) {
-    throw new Error(
-      'A conexão com o Google não está disponível neste ambiente.'
-    );
+    throw new Error('A conexão com o Google não está disponível neste ambiente.');
   }
 
-  await loadGoogleIdentityScript();
-  const win = window as GoogleAccountsWindow;
-  const oauth2 = win.google?.accounts?.oauth2;
+  const win = (typeof window !== 'undefined' ? window : undefined) as
+    | GoogleAccountsWindow
+    | undefined;
+  if (!win?.google?.accounts?.oauth2?.initTokenClient) {
+    await loadGoogleIdentityScript();
+  }
+
+  const resolvedWin = window as GoogleAccountsWindow;
+  const oauth2 = resolvedWin.google?.accounts?.oauth2;
   if (!oauth2?.initTokenClient) {
     throw new Error('O login com o Google não está disponível neste navegador.');
   }
+
+  const shouldPersist = options?.persistToken !== false;
 
   return new Promise<GoogleOAuthTokenState>((resolve, reject) => {
     const client = oauth2.initTokenClient({
@@ -426,7 +571,11 @@ export const requestAccessTokenViaGis = async (
         }
 
         if (!validateGrantedScope(response.scope)) {
-          reject(new Error('A permissão para salvar a planilha no Google Drive é obrigatória para sincronizar.'));
+          reject(
+            new Error(
+              'A permissão para salvar a planilha no Google Drive é obrigatória para sincronizar.'
+            )
+          );
           return;
         }
 
@@ -436,7 +585,9 @@ export const requestAccessTokenViaGis = async (
           expiresAtMs: Date.now() + expiresInSec * 1000,
           scope: GOOGLE_DRIVE_FILE_SCOPE
         };
-        saveOAuthToken(tokenState);
+        if (shouldPersist) {
+          saveOAuthToken(tokenState);
+        }
         resolve(tokenState);
       },
       error_callback: (err) => {
@@ -448,26 +599,183 @@ export const requestAccessTokenViaGis = async (
   });
 };
 
+const clearPendingNativeOAuthWaiter = (error?: Error): void => {
+  if (!pendingNativeOAuthWaiter) return;
+  const active = pendingNativeOAuthWaiter;
+  pendingNativeOAuthWaiter = null;
+  active.cleanup();
+  if (error) {
+    active.reject(error);
+  }
+};
+
+const openNativeBrowserAndWaitForCallback = async (
+  url: string
+): Promise<GoogleOAuthTokenState> => {
+  clearPendingNativeOAuthWaiter(new Error('Nova tentativa de conexão com o Google iniciada.'));
+
+  let browserFinishedListener: PluginListenerHandle | null = null;
+  let cancelGraceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const cleanup = () => {
+    if (cancelGraceTimer !== null) {
+      clearTimeout(cancelGraceTimer);
+      cancelGraceTimer = null;
+    }
+    if (browserFinishedListener) {
+      const listener = browserFinishedListener;
+      browserFinishedListener = null;
+      void listener.remove().catch(() => undefined);
+    }
+  };
+
+  const callbackPromise = new Promise<GoogleOAuthTokenState>((resolve, reject) => {
+    pendingNativeOAuthWaiter = {
+      resolve,
+      reject,
+      cleanup
+    };
+  });
+
+  try {
+    if (typeof Browser?.addListener === 'function') {
+      browserFinishedListener = await Browser.addListener('browserFinished', () => {
+        if (!pendingNativeOAuthWaiter || cancelGraceTimer !== null) return;
+        cancelGraceTimer = setTimeout(() => {
+          localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.NATIVE_BRIDGE_STATE);
+          localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.PKCE);
+          clearPendingNativeOAuthWaiter(new Error('Conexão com o Google cancelada.'));
+        }, NATIVE_BROWSER_CLOSE_GRACE_MS);
+      });
+    }
+
+    await Browser.open({ url });
+  } catch (err) {
+    localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.NATIVE_BRIDGE_STATE);
+    localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.PKCE);
+    clearPendingNativeOAuthWaiter();
+    throw err instanceof Error
+      ? err
+      : new Error('Não foi possível abrir o navegador para conectar sua conta Google.');
+  }
+
+  return callbackPromise;
+};
+
 export const connectGoogleOAuth = async (): Promise<GoogleOAuthTokenState> => {
   if (isNativeCapacitor()) {
-    const { authUrl } = await createPkceSession();
-    if (typeof window !== 'undefined') {
-      window.location.assign(authUrl);
+    if (!hasDedicatedAndroidClientId()) {
+      const { bridgeUrl } = createNativeOAuthBridgeSession();
+      return openNativeBrowserAndWaitForCallback(bridgeUrl);
     }
-    throw new Error('Redirecionando para autenticação Google...');
+
+    const { authUrl } = await createPkceSession();
+    return openNativeBrowserAndWaitForCallback(authUrl);
   }
 
   return requestAccessTokenViaGis('consent');
 };
 
+const parseNativeBridgeFragment = (
+  parsed: URL,
+  nowMs: number
+): GoogleOAuthTokenState | null => {
+  const rawHash = parsed.hash.startsWith('#') ? parsed.hash.slice(1) : parsed.hash;
+  if (!rawHash) return null;
+
+  const hashParams = new URLSearchParams(rawHash);
+  const rawSession = localStorage.getItem(GOOGLE_OAUTH_STORAGE_KEYS.NATIVE_BRIDGE_STATE);
+  const error = hashParams.get('error')?.trim();
+  const state = hashParams.get('state')?.trim() ?? '';
+
+  if (error) {
+    if (rawSession && state) {
+      try {
+        const session = JSON.parse(rawSession) as Partial<NativeBridgePendingSession>;
+        if (session.state && session.state !== state) {
+          localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.NATIVE_BRIDGE_STATE);
+          throw new Error('Não foi possível validar o login com o Google. Tente conectar novamente.');
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message.includes('validar o login')) {
+          throw err;
+        }
+      }
+    }
+    localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.NATIVE_BRIDGE_STATE);
+    if (error === 'access_denied' || error === 'cancelled') {
+      throw new Error('Conexão com o Google cancelada.');
+    }
+    throw new Error('Não foi possível conectar com sua conta Google. Tente novamente.');
+  }
+
+  const accessToken = hashParams.get('access_token')?.trim();
+  if (!accessToken && !state) {
+    return null;
+  }
+
+  if (!accessToken || !state) {
+    localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.NATIVE_BRIDGE_STATE);
+    throw new Error('Não foi possível concluir a autenticação com o Google.');
+  }
+
+  if (!rawSession) {
+    throw new Error('Sessão de login expirada. Tente conectar sua conta Google novamente.');
+  }
+
+  let session: NativeBridgePendingSession;
+  try {
+    session = JSON.parse(rawSession) as NativeBridgePendingSession;
+  } catch {
+    localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.NATIVE_BRIDGE_STATE);
+    throw new Error('Sessão de login inválida. Tente conectar novamente.');
+  }
+
+  if (
+    typeof session.createdAtMs === 'number' &&
+    nowMs - session.createdAtMs > NATIVE_OAUTH_BRIDGE_TTL_MS
+  ) {
+    localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.NATIVE_BRIDGE_STATE);
+    throw new Error('Sessão de login expirada. Tente conectar sua conta Google novamente.');
+  }
+
+  if (!session.state || session.state !== state) {
+    localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.NATIVE_BRIDGE_STATE);
+    throw new Error('Não foi possível validar o login com o Google. Tente conectar novamente.');
+  }
+
+  localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.NATIVE_BRIDGE_STATE);
+
+  const grantedScope = hashParams.get('scope') ?? undefined;
+  if (!validateGrantedScope(grantedScope)) {
+    throw new Error('A permissão para criar a planilha no Google Drive não foi concedida.');
+  }
+
+  const rawExpiresIn = Number(hashParams.get('expires_in'));
+  const expiresInSec = Number.isFinite(rawExpiresIn) && rawExpiresIn > 0 ? rawExpiresIn : 3600;
+  const tokenState: GoogleOAuthTokenState = {
+    accessToken,
+    expiresAtMs: nowMs + expiresInSec * 1000,
+    scope: GOOGLE_DRIVE_FILE_SCOPE
+  };
+
+  saveOAuthToken(tokenState);
+  return tokenState;
+};
+
 export const handleOAuthCallbackUrl = async (
-  callbackUrl: string
+  callbackUrl: string,
+  nowMs = Date.now()
 ): Promise<GoogleOAuthTokenState | null> => {
   let parsed: URL;
   try {
     parsed = new URL(callbackUrl);
   } catch {
     return null;
+  }
+
+  if (isNativeOAuthCallbackUrl(callbackUrl)) {
+    return parseNativeBridgeFragment(parsed, nowMs);
   }
 
   const error = parsed.searchParams.get('error');
@@ -480,7 +788,66 @@ export const handleOAuthCallbackUrl = async (
   const state = parsed.searchParams.get('state');
   if (!code || !state) return null;
 
-  return exchangePkceCode(code, state);
+  return exchangePkceCode(code, state, nowMs);
+};
+
+export const resolveNativeOAuthAppUrl = async (
+  callbackUrl: string,
+  nowMs = Date.now()
+): Promise<{
+  handled: boolean;
+  delegatedToPendingConnect: boolean;
+  tokenState: GoogleOAuthTokenState | null;
+}> => {
+  const isNativeCallback = isNativeOAuthCallbackUrl(callbackUrl);
+  let isPkceCallback = false;
+
+  if (!isNativeCallback) {
+    try {
+      const parsed = new URL(callbackUrl);
+      isPkceCallback =
+        Boolean(parsed.searchParams.get('error')) ||
+        (Boolean(parsed.searchParams.get('code')) && Boolean(parsed.searchParams.get('state')));
+    } catch {
+      return { handled: false, delegatedToPendingConnect: false, tokenState: null };
+    }
+  }
+
+  if (!isNativeCallback && !isPkceCallback) {
+    return { handled: false, delegatedToPendingConnect: false, tokenState: null };
+  }
+
+  if (isNativeCapacitor() && typeof Browser?.close === 'function') {
+    void Browser.close().catch(() => undefined);
+  }
+
+  try {
+    const tokenState = await handleOAuthCallbackUrl(callbackUrl, nowMs);
+    if (!tokenState) {
+      return { handled: false, delegatedToPendingConnect: false, tokenState: null };
+    }
+
+    if (pendingNativeOAuthWaiter) {
+      const waiter = pendingNativeOAuthWaiter;
+      pendingNativeOAuthWaiter = null;
+      waiter.cleanup();
+      waiter.resolve(tokenState);
+      return { handled: true, delegatedToPendingConnect: true, tokenState };
+    }
+
+    return { handled: true, delegatedToPendingConnect: false, tokenState };
+  } catch (err) {
+    if (pendingNativeOAuthWaiter) {
+      const waiter = pendingNativeOAuthWaiter;
+      pendingNativeOAuthWaiter = null;
+      waiter.cleanup();
+      waiter.reject(
+        err instanceof Error ? err : new Error('Não foi possível concluir a conexão com o Google.')
+      );
+      return { handled: true, delegatedToPendingConnect: true, tokenState: null };
+    }
+    throw err;
+  }
 };
 
 export const getValidOAuthAccessToken = async (nowMs = Date.now()): Promise<string> => {
@@ -503,6 +870,7 @@ export const disconnectGoogleOAuth = async (): Promise<void> => {
   const stored = getStoredOAuthToken();
   clearOAuthToken();
   localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.PKCE);
+  localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.NATIVE_BRIDGE_STATE);
 
   if (stored?.accessToken && typeof fetch === 'function') {
     try {

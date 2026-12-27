@@ -3,6 +3,8 @@ import { AppProvider, useAppController } from './context/AppControllerContext';
 import { AppModals } from './components/AppModals';
 import { BottomNav } from './components/BottomNav';
 import { AppRoutes, isFullscreenRoute, resolveActiveRoute } from './routes';
+import { NativeOAuthBridgeView } from './components/NativeOAuthBridgeView';
+import { isNativeCapacitor, isNativeOAuthBridgeRequest } from './services/googleOAuth';
 
 const AppShell: React.FC = () => {
   const {
@@ -82,10 +84,16 @@ const AppShell: React.FC = () => {
   );
 };
 
-export const App: React.FC = () => (
-  <AppProvider>
-    <AppShell />
-  </AppProvider>
-);
+export const App: React.FC = () => {
+  if (!isNativeCapacitor() && isNativeOAuthBridgeRequest()) {
+    return <NativeOAuthBridgeView />;
+  }
+
+  return (
+    <AppProvider>
+      <AppShell />
+    </AppProvider>
+  );
+};
 
 export default App;

@@ -1,4 +1,4 @@
-package dev.apenasgabs.smartscale;
+package dev.apenasgabs.pesae;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

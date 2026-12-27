@@ -250,6 +250,20 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
     };
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen || isConnectingOAuth) return;
+    const current = sheetsSyncService.getConfig();
+    const storedToken = getStoredOAuthToken();
+    if (storedToken && current.provider === 'google_oauth' && current.spreadsheetId) {
+      setProvider('google_oauth');
+      setOauthConnected(true);
+      setOauthSpreadsheetId(current.spreadsheetId);
+      setOauthSpreadsheetUrl(current.spreadsheetUrl ?? '');
+      setEnabled(current.enabled);
+      setShowAdvancedSetup(false);
+    }
+  }, [isOpen, isConnectingOAuth, status.kind, status.lastSyncAt]);
+
   const scriptTemplate = useMemo(
     () => buildAppsScriptTemplate({ secretToken }),
     [secretToken]

@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Pesaê</string>
     <string name="title_activity_main">Pesaê</string>
-    <string name="package_name">dev.apenasgabs.smartscale</string>
-    <string name="custom_url_scheme">dev.apenasgabs.smartscale</string>
+    <string name="package_name">dev.apenasgabs.pesae</string>
+    <string name="custom_url_scheme">dev.apenasgabs.pesae</string>
 </resources>
