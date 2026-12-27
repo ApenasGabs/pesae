@@ -16,7 +16,6 @@ describe('routes — resolução de rotas e precedência', () => {
     expect(resolveActiveRoute({ ...baseInput, activeTab: 'history' })).toBe('history');
     expect(resolveActiveRoute({ ...baseInput, activeTab: 'report' })).toBe('report');
     expect(resolveActiveRoute({ ...baseInput, activeTab: 'profile' })).toBe('profile');
-    expect(resolveActiveRoute({ ...baseInput, activeTab: 'about' })).toBe('about');
   });
 
   it('aplica precedência: import-export > sheets-sync > weighing > pet-weigh > measurement-details > abas', () => {

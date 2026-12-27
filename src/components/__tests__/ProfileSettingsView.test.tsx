@@ -4,7 +4,7 @@ import { calculateMetrics } from '../../services/bioimpedance';
 import { AppSettings, MeasurementRecord, UserProfile } from '../../types';
 import { ProfileSettingsView } from '../ProfileSettingsView';
 import { DashboardHome } from '../DashboardHome';
-import { HistoryList } from '../HistoryList';
+import { HistoryView } from '../HistoryView';
 import { ReportAnalysisTab } from '../ReportAnalysisTab';
 
 const userA: UserProfile = {
@@ -111,14 +111,13 @@ describe('ProfileSettingsView e Perfil › Balança (APE-2244 / APE-972)', () =>
     );
 
     expect(html).toContain('Balança');
-    expect(html).toContain('Conexão e ferramentas de teste');
+    expect(html).toContain('Conexão com sua balança');
     expect(html).toContain('Parear outra balança');
-    expect(html).toContain('Ferramentas de teste');
-    expect(html).toContain('Parear GATT');
-    expect(html).toContain('Simular pesagem');
-    expect(html).toContain('Inspetor BLE');
-    expect(html).toContain('Scanner passivo desativado');
-    expect(html).toContain('Ver como ativar');
+    expect(html).toContain('Conectar manualmente');
+    expect(html).toContain('Leitura automática indisponível neste navegador');
+    expect(html).not.toContain('Parear GATT');
+    expect(html).not.toContain('chrome://flags');
+    expect(html).not.toContain('GitHub Releases');
   });
 
   it('mantém subviews de Perfis, Aparência, Lembretes e Sobre com todas as opções existentes', () => {
@@ -196,7 +195,7 @@ describe('ProfileSettingsView e Perfil › Balança (APE-2244 / APE-972)', () =>
       />
     );
     expect(appearanceDarkCustomHtml).toContain('35%');
-    expect(appearanceDarkCustomHtml).toContain('Padrão do tema atual: 12%');
+    expect(appearanceDarkCustomHtml).not.toContain('Padrão do tema atual:');
 
     const remindersHtml = renderToStaticMarkup(
       <ProfileSettingsView
@@ -231,7 +230,9 @@ describe('ProfileSettingsView e Perfil › Balança (APE-2244 / APE-972)', () =>
       />
     );
     expect(aboutHtml).toContain('Versão e atualizações');
+    expect(aboutHtml).toContain('Privacidade em primeiro lugar');
     expect(aboutHtml).toContain('Verificar atualizações');
+    expect(aboutHtml).not.toContain('Baixar APK');
 
     const appearanceChartHtml = renderToStaticMarkup(
       <ProfileSettingsView
@@ -255,7 +256,7 @@ describe('ProfileSettingsView e Perfil › Balança (APE-2244 / APE-972)', () =>
     expect(appearanceChartHtml).toContain('1 ano');
   });
 
-  it('reflete unidades lb e ft em DashboardHome, HistoryList e ReportAnalysisTab sem alterar kg no storage', () => {
+  it('reflete unidades lb e ft em DashboardHome, HistoryView e ReportAnalysisTab sem alterar kg no storage', () => {
     const dashHtml = renderToStaticMarkup(
       <DashboardHome
         user={userA}
@@ -284,15 +285,13 @@ describe('ProfileSettingsView e Perfil › Balança (APE-2244 / APE-972)', () =>
     expect(dashHtml).toContain('lb');
 
     const histHtml = renderToStaticMarkup(
-      <HistoryList
+      <HistoryView
         records={records}
-        user={userA}
         weightUnit="lb"
-        heightUnit="ft"
-        onDelete={noop}
+        onSelectRecord={noop}
       />
     );
-    expect(histHtml).toContain('165.3');
+    expect(histHtml).toContain('165,3');
     expect(histHtml).toContain('lb');
 
     const reportHtml = renderToStaticMarkup(

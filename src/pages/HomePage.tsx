@@ -90,7 +90,7 @@ export const HomePage: React.FC = () => {
               type="button"
               onClick={() => setIsSyncModalOpen(true)}
               aria-label="Sincronização Google Sheets"
-              title="Sincronização Google Sheets (Offline-first)"
+              title="Sincronização com Google Sheets"
               className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-surface border border-border text-text-secondary hover:text-text-primary hover:bg-bg-app transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             >
               {syncStatus.kind === 'syncing' ? (

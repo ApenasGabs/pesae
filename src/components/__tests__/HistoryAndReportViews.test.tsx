@@ -67,7 +67,8 @@ describe('HistoryView e ReportView', () => {
     expect(html).toContain('bg-surface glass-surface border border-border rounded-2xl');
     expect(html).toContain('em 3 meses');
     expect(html).toContain('67,1 kg');
-    expect(html).toContain('OKOK · IMC');
+    expect(html).toContain('Balança · IMC');
+    expect(html).not.toContain('OKOK · IMC');
     expect(html).toContain('Manual');
     expect(html).not.toMatch(/#[0-9a-fA-F]{3,8}/);
 

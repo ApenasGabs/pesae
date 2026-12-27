@@ -152,7 +152,7 @@ describe('OAuthSheetsProvider', () => {
     const res = await provider.testConnection(baseConfig);
     expect(res.ok).toBe(true);
     expect(res.sheetNames).toEqual(['Medicoes', 'Perfil', 'Habitos']);
-    expect(res.message).toContain('conectada via OAuth');
+    expect(res.message).toContain('conectada com sucesso');
   });
 
   it('executa pull em lote único (values:batchGet) e push com upsert por id', async () => {

@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  AboutPage,
   BioimpedanceGuidePage,
   HistoryPage,
   HomePage,
@@ -22,7 +21,6 @@ export type AppRouteId =
   | 'history'
   | 'report'
   | 'profile'
-  | 'about'
   | 'measurement-details'
   | 'weighing'
   | 'pet-weigh'
@@ -59,8 +57,6 @@ export const resolveActiveRoute = (input: RouteResolutionInput): AppRouteId => {
       return 'report';
     case 'profile':
       return 'profile';
-    case 'about':
-      return 'about';
     case 'measure':
     default:
       return 'home';
@@ -77,7 +73,6 @@ const PAGE_BY_ROUTE: Record<
   history: HistoryPage,
   report: ReportPage,
   profile: ProfilePage,
-  about: AboutPage,
   'measurement-details': MeasurementDetailsPage,
   weighing: WeighingPage,
   'pet-weigh': PetWeighPage

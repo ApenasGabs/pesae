@@ -18,7 +18,7 @@ describe('SheetsSyncModal', () => {
     });
   });
 
-  it('renderiza o fluxo simplificado (Opção A) com Planilha Padrão, copiar e-mail de serviço e campo de URL', () => {
+  it('renderiza o fluxo limpo de conexão com conta Google sem expor abas técnicas em produção', () => {
     const status: SyncStatus = { kind: 'unconfigured', pendingCount: 0 };
     const html = renderToStaticMarkup(
       <SheetsSyncModal
@@ -29,13 +29,13 @@ describe('SheetsSyncModal', () => {
       />
     );
 
-    expect(html).toContain('Google Sheets (OAuth)');
-    expect(html).toContain('Planilha Padrão (Simples)');
-    expect(html).toContain('Apps Script (Avançado)');
-    expect(html).toContain('Abrir Planilha Padrão');
-    expect(html).toContain('Copiar e-mail de serviço');
-    expect(html).toContain('id="spreadsheet-url"');
-    expect(html).toContain('https://docs.google.com/spreadsheets/d/.../edit');
+    expect(html).toContain('Conexão com sua conta Google');
+    expect(html).toContain('Conectar conta Google');
+    expect(html).toContain('Pesaê - Histórico');
+    expect(html).not.toContain('GOOGLE_SERVICE_ACCOUNT_JSON');
+    expect(html).not.toContain('Cloudflare Pages');
+    expect(html).not.toContain('VITE_GOOGLE_CLIENT_ID');
+    expect(html).not.toContain('drive.file');
   });
 
   afterEach(() => {
@@ -54,8 +54,8 @@ describe('SheetsSyncModal', () => {
       />
     );
 
-    expect(html).toContain('Conectar Google Sheets (OAuth)');
-    expect(html).not.toContain('não configurada neste ambiente');
+    expect(html).toContain('Conectar conta Google');
+    expect(html).not.toContain('temporariamente indisponível');
     expect(html).not.toContain('VITE_GOOGLE_CLIENT_ID');
   });
 
@@ -79,8 +79,8 @@ describe('SheetsSyncModal', () => {
       />
     );
 
-    expect(html).toContain('Conectar Google Sheets (OAuth)');
-    expect(html).toContain('drive.file');
+    expect(html).toContain('Conectar conta Google');
+    expect(html).not.toContain('drive.file');
     expect(html).toContain('Pesaê - Histórico');
   });
 

@@ -85,12 +85,12 @@ const googleApiFetch = async <T>(
       if (response.status === 401) {
         clearOAuthToken();
         throw new Error(
-          'Sessão Google OAuth expirada ou revogada. Reconecte sua conta Google.'
+          'Sua conexão com o Google expirou. Reconecte sua conta Google.'
         );
       }
       if (response.status === 403) {
         throw new Error(
-          'Permissão negada pela API do Google. Verifique se o acesso drive.file foi concedido.'
+          'Permissão negada pelo Google Drive. Reconecte sua conta e autorize o acesso à planilha.'
         );
       }
       if (response.status === 404) {
@@ -100,7 +100,7 @@ const googleApiFetch = async <T>(
       }
       if (response.status === 429) {
         throw new Error(
-          'Limite de requisições da Google Sheets API atingido (60 req/min). Tente novamente em instantes.'
+          'Muitas solicitações ao Google Sheets no momento. Tente novamente em instantes.'
         );
       }
       const detail = await response.text().catch(() => '');
@@ -560,8 +560,8 @@ export class OAuthSheetsProvider implements SyncProvider {
     return {
       ok: true,
       message: provisioned.created
-        ? `Planilha "${provisioned.spreadsheetTitle}" criada e conectada via OAuth!`
-        : `Planilha "${provisioned.spreadsheetTitle}" conectada via OAuth!`,
+        ? `Planilha "${provisioned.spreadsheetTitle}" criada e conectada com sucesso!`
+        : `Planilha "${provisioned.spreadsheetTitle}" conectada com sucesso!`,
       sheetNames: provisioned.sheetNames
     };
   }

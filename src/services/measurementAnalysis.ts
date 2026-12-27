@@ -660,7 +660,7 @@ export const buildDetailedMetricItems = (
     },
     {
       id: 'leanBodyMassKg',
-      label: 'Massa Livre de Gordura (LBM)',
+      label: 'Massa Livre de Gordura',
       value: m.leanBodyMassKg.value,
       formattedValue: m.leanBodyMassKg.value.toFixed(1),
       unit: 'kg',

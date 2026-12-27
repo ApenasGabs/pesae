@@ -45,6 +45,7 @@ export default defineConfig({
       manifest: {
         name: 'Pesaê - Bioimpedância',
         short_name: 'Pesaê',
+        lang: 'pt-BR',
         description: 'Acompanhe seu peso e composição corporal via Bluetooth com total privacidade e funcionamento offline.',
         theme_color: getThemeMetaColor('dark', false),
         background_color: CLINICAL_PRECISION_TOKENS.color.dark['bg-app'],

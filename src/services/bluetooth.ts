@@ -313,13 +313,13 @@ export class BluetoothScaleService {
 
     if (!BluetoothScaleService.isSupported()) {
       this.setStatus('unsupported');
-      throw new Error('Web Bluetooth não é suportado neste navegador.');
+      throw new Error('Este navegador não consegue conectar direto à balança. Você pode registrar seu peso manualmente.');
     }
 
     if (!BluetoothScaleService.isPassiveScanSupported()) {
       this.setStatus('error');
       throw new Error(
-        `Scanner Passivo BLE indisponível. Ative a flag ${CHROME_EXPERIMENTAL_FLAG_URL} no Chrome e reinicie o navegador.`
+        'A leitura automática da balança não está disponível neste navegador. Você pode conectar manualmente ou registrar seu peso.'
       );
     }
 
@@ -387,7 +387,7 @@ export class BluetoothScaleService {
   public async connect(): Promise<void> {
     if (!BluetoothScaleService.isSupported()) {
       this.setStatus('unsupported');
-      throw new Error('Web Bluetooth não é suportado neste navegador. Se estiver no iOS, utilize o app Bluefy.');
+      throw new Error('Este navegador não consegue conectar direto à balança. Você pode registrar seu peso manualmente.');
     }
 
     this.stopSimulation();
@@ -501,7 +501,7 @@ export class BluetoothScaleService {
       }
 
       if (!gattSuccess && !watchingAdvertisements) {
-        throw new Error('Não foi possível conectar ao GATT da balança nem iniciar a escuta de broadcasts.');
+        throw new Error('Não foi possível conectar à balança. Verifique se o Bluetooth está ligado e tente novamente.');
       }
     } catch (err: unknown) {
       this.setStatus('error');
@@ -610,7 +610,7 @@ export class BluetoothScaleService {
 
     const reading = decodeChipseaGattFrame(bytes);
     this.emitDiagnostic({
-      deviceName: this.deviceName || 'GATT Chipsea',
+      deviceName: this.deviceName || 'Balança',
       serviceUuid: '0xFFF0/0xFFF1',
       rawHex: dataViewToHex(dataView),
       decodedWeightKg: reading && reading.weightKg > 0 ? reading.weightKg : undefined,
@@ -639,7 +639,7 @@ export class BluetoothScaleService {
 
     const reading = decodeScalePacket(bytes);
     this.emitDiagnostic({
-      deviceName: this.deviceName || 'GATT Standard',
+      deviceName: this.deviceName || 'Balança',
       serviceUuid: '0x181D/0x181B',
       rawHex: dataViewToHex(dataView),
       decodedWeightKg: reading.weightKg > 0 ? reading.weightKg : undefined,

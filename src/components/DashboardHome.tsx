@@ -20,11 +20,7 @@ import {
 } from '../types';
 import { ALL_HABIT_MODULES } from '../services/habits';
 import { formatPtBrNumber, formatWeightPtBr } from '../services/units';
-import {
-  ANDROID_APK_RELEASES_URL,
-  BluetoothScaleService,
-  CHROME_EXPERIMENTAL_FLAG_URL
-} from '../services/bluetooth';
+import { BluetoothScaleService } from '../services/bluetooth';
 import {
   classifyWeightByRuler,
   computeMeasurementComparisons,
@@ -44,8 +40,6 @@ import { PetsSection } from './PetsSection';
 import { BottomBar } from './BottomBar';
 import {
   Bluetooth,
-  Check,
-  Copy,
   Minus,
   TrendingDown,
   TrendingUp
@@ -145,8 +139,6 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
 }) => {
   const [showLiveGauge, setShowLiveGauge] = useState(false);
   const [scannerNoticeDismissed, setScannerNoticeDismissed] = useState(false);
-  const [showActivationGuide, setShowActivationGuide] = useState(false);
-  const [flagCopied, setFlagCopied] = useState(false);
 
   const latestRecord = records[0] ?? null;
   const isIdle = status === 'disconnected' || status === 'error' || status === 'unsupported';
@@ -182,16 +174,6 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
         ? '***'
         : formatWeightPtBr(displayWeight, weightUnit, { decimals: 1 }).replace(/\s*(kg|lb|st)$/i, '')
       : '--';
-
-  const handleCopyFlagUrl = async () => {
-    try {
-      await navigator.clipboard.writeText(CHROME_EXPERIMENTAL_FLAG_URL);
-      setFlagCopied(true);
-      window.setTimeout(() => setFlagCopied(false), 2000);
-    } catch {
-      // Fallback silencioso
-    }
-  };
 
   const handleStartWeighing = () => {
     if (onStartWeighing) {
@@ -229,7 +211,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
                   month: '2-digit',
                   hour: '2-digit',
                   minute: '2-digit'
-                })} · balança OKOK`
+                })} · Balança`
               : 'Nenhuma pesagem salva'}
           </p>
         </div>
@@ -523,7 +505,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
         </div>
       )}
 
-      {/* Aviso dispensável do Scanner Passivo (quando balança não é detectada) */}
+      {/* Aviso dispensável quando a leitura automática da balança não está disponível */}
       {showPassiveScanNotice && (
         <div
           data-testid="passive-scan-notice"
@@ -533,64 +515,22 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
             <Bluetooth className="w-5 h-5 text-warning shrink-0 mt-0.5" strokeWidth={2} />
             <div className="space-y-1">
               <p className="text-sm font-bold text-text-primary">
-                O navegador não encontrou sua balança
+                Conexão automática indisponível neste navegador
               </p>
               <p className="text-sm font-medium text-text-secondary">
-                Balanças OKOK só enviam o peso por sinal aberto. Ative a leitura passiva no Chrome
-                ou use o app Android.
+                Verifique se o Bluetooth do aparelho está ligado ou registre seu peso manualmente.
               </p>
             </div>
           </div>
 
-          {showActivationGuide && (
-            <div className="p-3 rounded-xl bg-surface border border-border space-y-2">
-              <div className="flex items-center gap-2">
-                <code className="flex-1 px-2.5 py-2 rounded-lg bg-bg-app border border-border text-xs text-text-primary truncate">
-                  {CHROME_EXPERIMENTAL_FLAG_URL}
-                </code>
-                <button
-                  type="button"
-                  onClick={handleCopyFlagUrl}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl bg-brand-tint text-text-primary text-xs font-semibold shrink-0"
-                >
-                  {flagCopied ? (
-                    <Check className="w-4 h-4 text-success" strokeWidth={2} />
-                  ) : (
-                    <Copy className="w-4 h-4" strokeWidth={2} />
-                  )}
-                  {flagCopied ? 'Copiado!' : 'Copiar'}
-                </button>
-              </div>
-              <p className="text-xs font-medium text-text-secondary">
-                Ou baixe o{' '}
-                <a
-                  href={ANDROID_APK_RELEASES_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-brand dark:text-text-primary font-semibold underline"
-                >
-                  App Android (.apk) nas GitHub Releases
-                </a>
-                .
-              </p>
-            </div>
-          )}
-
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowActivationGuide((prev) => !prev)}
-              className="min-h-[44px] px-4 rounded-[14px] bg-surface border border-border text-text-primary text-sm font-semibold hover:bg-bg-app transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-            >
-              Ver como ativar
-            </button>
             <button
               type="button"
               onClick={() => setScannerNoticeDismissed(true)}
               data-testid="dismiss-passive-scan-notice"
               className="min-h-[44px] px-4 rounded-[14px] bg-brand-tint text-text-primary text-sm font-semibold hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             >
-              Agora não
+              Entendi
             </button>
           </div>
         </div>

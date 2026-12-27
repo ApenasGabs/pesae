@@ -23,8 +23,7 @@ vi.mock('@capacitor-community/bluetooth-le', () => ({
 
 import {
   BluetoothScaleService,
-  BluetoothAdvertisingEventLike,
-  CHROME_EXPERIMENTAL_FLAG_URL
+  BluetoothAdvertisingEventLike
 } from '../bluetooth';
 import { OKOK_MANUFACTURER_IDS } from '../decoder';
 import { BleDiagnosticPacket, BluetoothReading, BluetoothStatus } from '../../types';
@@ -66,11 +65,13 @@ describe('BluetoothScaleService - Scanner Passivo BLE (requestLEScan)', () => {
     expect(BluetoothScaleService.isPassiveScanSupported()).toBe(true);
   });
 
-  it('deve lançar erro orientando ativação da flag quando requestLEScan não estiver disponível', async () => {
+  it('deve lançar erro humano quando requestLEScan não estiver disponível', async () => {
     mockNavigatorBluetooth({ requestDevice: vi.fn() });
     const service = new BluetoothScaleService();
 
-    await expect(service.startPassiveScan()).rejects.toThrow(CHROME_EXPERIMENTAL_FLAG_URL);
+    await expect(service.startPassiveScan()).rejects.toThrow(
+      'A leitura automática da balança não está disponível neste navegador'
+    );
     expect(service.getStatus()).toBe('error');
   });
 

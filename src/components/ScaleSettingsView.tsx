@@ -2,9 +2,7 @@ import React, { useState } from 'react';
 import {
   Activity,
   Bluetooth,
-  Check,
   ChevronRight,
-  Copy,
   Radio,
   Scale,
   SlidersHorizontal
@@ -16,11 +14,7 @@ import {
   BluetoothStatus,
   WeightUnit
 } from '../types';
-import {
-  ANDROID_APK_RELEASES_URL,
-  BluetoothScaleService,
-  CHROME_EXPERIMENTAL_FLAG_URL
-} from '../services/bluetooth';
+import { BluetoothScaleService } from '../services/bluetooth';
 import { formatWeight } from '../services/units';
 import { BleInspector } from './BleInspector';
 
@@ -85,9 +79,8 @@ export const ScaleSettingsView: React.FC<ScaleSettingsViewProps> = ({
   onClearDiagnostics
 }) => {
   const [showInspector, setShowInspector] = useState(false);
-  const [showActivationGuide, setShowActivationGuide] = useState(false);
-  const [flagCopied, setFlagCopied] = useState(false);
 
+  const isDev = import.meta.env.DEV;
   const isIdle = status === 'disconnected' || status === 'error' || status === 'unsupported';
   const isConnected = status === 'connected' || status === 'measuring';
   const isNative = BluetoothScaleService.isNativePlatform();
@@ -104,16 +97,6 @@ export const ScaleSettingsView: React.FC<ScaleSettingsViewProps> = ({
       ? 'text-brand dark:text-text-primary'
       : 'text-text-muted';
 
-  const handleCopyFlagUrl = async () => {
-    try {
-      await navigator.clipboard.writeText(CHROME_EXPERIMENTAL_FLAG_URL);
-      setFlagCopied(true);
-      window.setTimeout(() => setFlagCopied(false), 2000);
-    } catch {
-      // Fallback silencioso se clipboard não estiver disponível
-    }
-  };
-
   return (
     <div className="space-y-6 animate-fade-in" data-testid="scale-settings-view">
       {/* Cabeçalho com botão voltar */}
@@ -127,7 +110,7 @@ export const ScaleSettingsView: React.FC<ScaleSettingsViewProps> = ({
           <h2 className="text-2xl font-bold text-text-primary tracking-tight">Balança</h2>
         </div>
         <p className="text-sm font-medium text-text-muted">
-          Conexão e ferramentas de teste
+          Conexão com sua balança
         </p>
       </div>
 
@@ -139,7 +122,7 @@ export const ScaleSettingsView: React.FC<ScaleSettingsViewProps> = ({
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-base font-bold text-text-primary truncate">
-              {reading.deviceName || deviceName || 'OKOK Smart Scale'}
+              {reading.deviceName || deviceName || 'Minha Balança'}
             </p>
             <p className={`text-sm font-medium ${statusColorClass}`}>
               {statusText}
@@ -180,89 +163,94 @@ export const ScaleSettingsView: React.FC<ScaleSettingsViewProps> = ({
         {isIdle ? 'Parear outra balança' : 'Desconectar balança'}
       </button>
 
-      {/* Seção: Ferramentas de teste */}
-      <section className="space-y-3" aria-labelledby="scale-test-tools-heading">
-        <div className="space-y-1">
-          <h3 id="scale-test-tools-heading" className="text-xl font-bold text-text-primary">
-            Ferramentas de teste
-          </h3>
-          <p className="text-sm font-medium text-text-muted">
-            Para desenvolvimento e suporte. Não aparecem na tela Início.
-          </p>
-        </div>
-
-        <div className="divide-y divide-border border-t border-b border-border">
-          <button
-            type="button"
-            onClick={onConnectGatt}
-            data-testid="scale-pair-gatt-button"
-            className="w-full min-h-[72px] py-3 flex items-center gap-3.5 text-left hover:bg-surface/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-          >
-            <div className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-brand-tint text-brand dark:text-text-primary flex items-center justify-center shrink-0">
-              <Bluetooth className="w-5 h-5" strokeWidth={2} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-base font-semibold text-text-primary">Parear GATT</p>
-              <p className="text-sm font-medium text-text-muted">
-                Escolher o dispositivo BLE manualmente
-              </p>
-            </div>
-            <ChevronRight className="w-5 h-5 text-text-muted shrink-0" strokeWidth={2} />
-          </button>
-
-          <button
-            type="button"
-            onClick={onSimulate}
-            data-testid="scale-simulate-button"
-            className="w-full min-h-[72px] py-3 flex items-center gap-3.5 text-left hover:bg-surface/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-          >
-            <div className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-brand-tint text-brand dark:text-text-primary flex items-center justify-center shrink-0">
-              <SlidersHorizontal className="w-5 h-5" strokeWidth={2} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-base font-semibold text-text-primary">Simular pesagem</p>
-              <p className="text-sm font-medium text-text-muted">
-                Gerar uma medição de exemplo
-              </p>
-            </div>
-            <ChevronRight className="w-5 h-5 text-text-muted shrink-0" strokeWidth={2} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowInspector((prev) => !prev)}
-            aria-expanded={showInspector}
-            data-testid="scale-ble-inspector-button"
-            className="w-full min-h-[72px] py-3 flex items-center gap-3.5 text-left hover:bg-surface/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-          >
-            <div className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-brand-tint text-brand dark:text-text-primary flex items-center justify-center shrink-0">
-              <Activity className="w-5 h-5" strokeWidth={2} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-base font-semibold text-text-primary flex items-center gap-2">
-                <span>Inspetor BLE</span>
-                {diagnosticPackets.length > 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-brand-tint text-brand dark:text-text-primary text-xs font-semibold">
-                    {diagnosticPackets.length}
-                  </span>
-                )}
-              </p>
-              <p className="text-sm font-medium text-text-muted">
-                Ver pacotes e serviços em tempo real
-              </p>
-            </div>
-            <ChevronRight className="w-5 h-5 text-text-muted shrink-0" strokeWidth={2} />
-          </button>
-        </div>
-
-        {showInspector && (
-          <div className="pt-2" data-testid="scale-ble-inspector-panel">
-            <BleInspector packets={diagnosticPackets} onClear={onClearDiagnostics} defaultOpen />
+      {/* Conexão manual */}
+      <div className="divide-y divide-border border-t border-b border-border">
+        <button
+          type="button"
+          onClick={onConnectGatt}
+          data-testid="scale-pair-gatt-button"
+          className="w-full min-h-[72px] py-3 flex items-center gap-3.5 text-left hover:bg-surface/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        >
+          <div className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-brand-tint text-brand dark:text-text-primary flex items-center justify-center shrink-0">
+            <Bluetooth className="w-5 h-5" strokeWidth={2} />
           </div>
-        )}
-      </section>
+          <div className="min-w-0 flex-1">
+            <p className="text-base font-semibold text-text-primary">Conectar manualmente</p>
+            <p className="text-sm font-medium text-text-muted">
+              Escolher a balança na lista do Bluetooth
+            </p>
+          </div>
+          <ChevronRight className="w-5 h-5 text-text-muted shrink-0" strokeWidth={2} />
+        </button>
+      </div>
 
-      {/* Aviso do Scanner Passivo */}
+      {/* Ferramentas de desenvolvimento (ocultas em produção) */}
+      {isDev && (
+        <section className="space-y-3" aria-labelledby="scale-test-tools-heading">
+          <div className="space-y-1">
+            <h3 id="scale-test-tools-heading" className="text-xl font-bold text-text-primary">
+              Ferramentas de teste
+            </h3>
+            <p className="text-sm font-medium text-text-muted">
+              Disponíveis apenas em ambiente de desenvolvimento.
+            </p>
+          </div>
+
+          <div className="divide-y divide-border border-t border-b border-border">
+            <button
+              type="button"
+              onClick={onSimulate}
+              data-testid="scale-simulate-button"
+              className="w-full min-h-[72px] py-3 flex items-center gap-3.5 text-left hover:bg-surface/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <div className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-brand-tint text-brand dark:text-text-primary flex items-center justify-center shrink-0">
+                <SlidersHorizontal className="w-5 h-5" strokeWidth={2} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-base font-semibold text-text-primary">Simular pesagem</p>
+                <p className="text-sm font-medium text-text-muted">
+                  Gerar uma medição de exemplo
+                </p>
+              </div>
+              <ChevronRight className="w-5 h-5 text-text-muted shrink-0" strokeWidth={2} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowInspector((prev) => !prev)}
+              aria-expanded={showInspector}
+              data-testid="scale-ble-inspector-button"
+              className="w-full min-h-[72px] py-3 flex items-center gap-3.5 text-left hover:bg-surface/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <div className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-brand-tint text-brand dark:text-text-primary flex items-center justify-center shrink-0">
+                <Activity className="w-5 h-5" strokeWidth={2} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-base font-semibold text-text-primary flex items-center gap-2">
+                  <span>Inspetor BLE</span>
+                  {diagnosticPackets.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-brand-tint text-brand dark:text-text-primary text-xs font-semibold">
+                      {diagnosticPackets.length}
+                    </span>
+                  )}
+                </p>
+                <p className="text-sm font-medium text-text-muted">
+                  Ver pacotes e serviços em tempo real
+                </p>
+              </div>
+              <ChevronRight className="w-5 h-5 text-text-muted shrink-0" strokeWidth={2} />
+            </button>
+          </div>
+
+          {showInspector && (
+            <div className="pt-2" data-testid="scale-ble-inspector-panel">
+              <BleInspector packets={diagnosticPackets} onClear={onClearDiagnostics} defaultOpen />
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Orientação simples quando a leitura automática não está disponível */}
       {!isNative && !isPassiveScanSupported && (
         <section
           data-testid="scale-passive-scan-notice"
@@ -272,56 +260,14 @@ export const ScaleSettingsView: React.FC<ScaleSettingsViewProps> = ({
             <Radio className="w-5 h-5 text-warning shrink-0 mt-0.5" strokeWidth={2} />
             <div className="space-y-1">
               <h3 className="text-base font-bold text-warning">
-                Scanner passivo desativado
+                Leitura automática indisponível neste navegador
               </h3>
               <p className="text-sm font-medium text-text-secondary">
-                Para detectar a balança sem parear, ative a flag do Chrome e reinicie. Só é
-                preciso uma vez.
+                Verifique se o Bluetooth do aparelho está ligado, use a conexão manual acima ou
+                registre seu peso manualmente.
               </p>
             </div>
           </div>
-
-          {showActivationGuide && (
-            <div className="p-3 rounded-xl bg-surface border border-border space-y-2">
-              <div className="flex items-center gap-2">
-                <code className="flex-1 px-2.5 py-2 rounded-lg bg-bg-app border border-border text-xs text-text-primary truncate">
-                  {CHROME_EXPERIMENTAL_FLAG_URL}
-                </code>
-                <button
-                  type="button"
-                  onClick={handleCopyFlagUrl}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl bg-brand-tint text-text-primary text-xs font-semibold shrink-0"
-                >
-                  {flagCopied ? (
-                    <Check className="w-4 h-4 text-success" strokeWidth={2} />
-                  ) : (
-                    <Copy className="w-4 h-4" strokeWidth={2} />
-                  )}
-                  {flagCopied ? 'Copiado!' : 'Copiar'}
-                </button>
-              </div>
-              <p className="text-xs font-medium text-text-secondary">
-                Ou baixe o{' '}
-                <a
-                  href={ANDROID_APK_RELEASES_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-brand dark:text-text-primary font-semibold underline"
-                >
-                  App Android (.apk) nas GitHub Releases
-                </a>
-                .
-              </p>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setShowActivationGuide((prev) => !prev)}
-            className="min-h-[44px] inline-flex items-center text-sm font-bold text-brand dark:text-text-primary hover:underline rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-          >
-            {showActivationGuide ? 'Ocultar instruções' : 'Ver como ativar'}
-          </button>
         </section>
       )}
     </div>

@@ -58,7 +58,7 @@ import {
   resolveTopModal
 } from '../services/navigationHistory';
 
-export type AppTab = 'measure' | 'history' | 'report' | 'about' | 'profile';
+export type AppTab = 'measure' | 'history' | 'report' | 'profile';
 
 export type WeighingFlowState =
   | { stage: 'closed' }

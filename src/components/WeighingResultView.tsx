@@ -84,7 +84,7 @@ export const WeighingResultView: React.FC<WeighingResultViewProps> = ({
   onDiscard,
   onViewAllMetrics
 }) => {
-  const scaleName = deviceName || 'OKOK Smart Scale';
+  const scaleName = deviceName || 'Balança';
   const mainWeightStr = formatWeightValue(record.metrics.weightKg, weightUnit, 1).replace(
     '.',
     ','

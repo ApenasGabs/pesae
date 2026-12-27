@@ -170,7 +170,7 @@ export const createPkceSession = async (
   const clientId = getGoogleClientId();
   if (!clientId) {
     throw new Error(
-      'VITE_GOOGLE_CLIENT_ID não configurado. Configure o Client ID OAuth no ambiente.'
+      'A conexão com o Google não está disponível neste ambiente.'
     );
   }
 
@@ -211,12 +211,12 @@ export const exchangePkceCode = async (
 ): Promise<GoogleOAuthTokenState> => {
   const clientId = getGoogleClientId();
   if (!clientId) {
-    throw new Error('VITE_GOOGLE_CLIENT_ID não configurado.');
+    throw new Error('A conexão com o Google não está disponível neste ambiente.');
   }
 
   const rawSession = localStorage.getItem(GOOGLE_OAUTH_STORAGE_KEYS.PKCE);
   if (!rawSession) {
-    throw new Error('Sessão OAuth PKCE não encontrada ou expirada. Tente conectar novamente.');
+    throw new Error('Sessão de login expirada. Tente conectar sua conta Google novamente.');
   }
 
   let session: PkcePendingSession;
@@ -224,12 +224,12 @@ export const exchangePkceCode = async (
     session = JSON.parse(rawSession) as PkcePendingSession;
   } catch {
     localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.PKCE);
-    throw new Error('Sessão OAuth PKCE inválida.');
+    throw new Error('Sessão de login inválida. Tente conectar novamente.');
   }
 
   if (!session.state || session.state !== state) {
     localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.PKCE);
-    throw new Error('Falha de validação de estado OAuth (CSRF). Tente conectar novamente.');
+    throw new Error('Não foi possível validar o login com o Google. Tente conectar novamente.');
   }
 
   localStorage.removeItem(GOOGLE_OAUTH_STORAGE_KEYS.PKCE);
@@ -249,8 +249,7 @@ export const exchangePkceCode = async (
   });
 
   if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    throw new Error(`Falha ao trocar código OAuth (${response.status}): ${detail}`);
+    throw new Error(`Não foi possível concluir o login com o Google (${response.status}). Tente novamente.`);
   }
 
   const data = (await response.json()) as {
@@ -261,11 +260,11 @@ export const exchangePkceCode = async (
   };
 
   if (!data.access_token) {
-    throw new Error('Google OAuth não retornou access_token.');
+    throw new Error('Não foi possível concluir a autenticação com o Google.');
   }
 
   if (!validateGrantedScope(data.scope)) {
-    throw new Error('Escopo drive.file não foi concedido pelo usuário.');
+    throw new Error('A permissão para criar a planilha no Google Drive não foi concedida.');
   }
 
   const expiresInSec = typeof data.expires_in === 'number' ? data.expires_in : 3600;
@@ -286,7 +285,7 @@ export const refreshAccessToken = async (
 ): Promise<GoogleOAuthTokenState> => {
   const clientId = getGoogleClientId();
   if (!clientId) {
-    throw new Error('VITE_GOOGLE_CLIENT_ID não configurado.');
+    throw new Error('A conexão com o Google não está disponível neste ambiente.');
   }
 
   const response = await fetch(GOOGLE_OAUTH_TOKEN_URL, {
@@ -314,7 +313,7 @@ export const refreshAccessToken = async (
 
   if (!data.access_token) {
     clearOAuthToken();
-    throw new Error('Google OAuth não retornou novo access_token.');
+    throw new Error('Não foi possível renovar a conexão com sua conta Google.');
   }
 
   const current = getStoredOAuthToken();
@@ -333,7 +332,7 @@ export const refreshAccessToken = async (
 
 export const loadGoogleIdentityScript = (timeoutMs = 10_000): Promise<void> => {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return Promise.reject(new Error('Google Identity Services requer ambiente de navegador.'));
+    return Promise.reject(new Error('O login com o Google requer um navegador compatível.'));
   }
 
   const win = window as GoogleAccountsWindow;
@@ -357,7 +356,7 @@ export const loadGoogleIdentityScript = (timeoutMs = 10_000): Promise<void> => {
         'error',
         () => {
           gisScriptLoadPromise = null;
-          reject(new Error('Falha ao carregar Google Identity Services.'));
+          reject(new Error('Não foi possível carregar o login do Google. Tente novamente.'));
         },
         { once: true }
       );
@@ -371,7 +370,7 @@ export const loadGoogleIdentityScript = (timeoutMs = 10_000): Promise<void> => {
 
     const timer = window.setTimeout(() => {
       gisScriptLoadPromise = null;
-      reject(new Error('Tempo limite ao carregar Google Identity Services.'));
+      reject(new Error('Tempo limite ao carregar o login do Google. Verifique sua conexão.'));
     }, timeoutMs);
 
     script.onload = () => {
@@ -381,7 +380,7 @@ export const loadGoogleIdentityScript = (timeoutMs = 10_000): Promise<void> => {
     script.onerror = () => {
       window.clearTimeout(timer);
       gisScriptLoadPromise = null;
-      reject(new Error('Não foi possível carregar o script do Google Identity Services.'));
+      reject(new Error('Não foi possível carregar o login do Google. Verifique sua conexão.'));
     };
 
     document.head.appendChild(script);
@@ -396,7 +395,7 @@ export const requestAccessTokenViaGis = async (
   const clientId = getGoogleClientId();
   if (!clientId) {
     throw new Error(
-      'VITE_GOOGLE_CLIENT_ID não configurado. Configure o Client ID OAuth para usar o login Google.'
+      'A conexão com o Google não está disponível neste ambiente.'
     );
   }
 
@@ -404,7 +403,7 @@ export const requestAccessTokenViaGis = async (
   const win = window as GoogleAccountsWindow;
   const oauth2 = win.google?.accounts?.oauth2;
   if (!oauth2?.initTokenClient) {
-    throw new Error('Google Identity Services não disponível neste navegador.');
+    throw new Error('O login com o Google não está disponível neste navegador.');
   }
 
   return new Promise<GoogleOAuthTokenState>((resolve, reject) => {
@@ -427,7 +426,7 @@ export const requestAccessTokenViaGis = async (
         }
 
         if (!validateGrantedScope(response.scope)) {
-          reject(new Error('O acesso restrito (drive.file) é obrigatório para sincronizar.'));
+          reject(new Error('A permissão para salvar a planilha no Google Drive é obrigatória para sincronizar.'));
           return;
         }
 
@@ -496,7 +495,7 @@ export const getValidOAuthAccessToken = async (nowMs = Date.now()): Promise<stri
   }
 
   throw new Error(
-    'Sessão Google OAuth expirada ou não conectada. Clique em "Conectar Google Sheets (OAuth)".'
+    'Sessão Google expirada ou desconectada. Clique em "Conectar conta Google".'
   );
 };
 
