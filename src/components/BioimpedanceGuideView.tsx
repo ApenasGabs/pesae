@@ -100,14 +100,14 @@ const BIOIMPEDANCE_FORMULAS: FormulaItem[] = [
   },
   {
     id: 'kushner',
-    title: 'Massa Magra e Gordura % (Kushner)',
+    title: 'Massa Magra e Gordura %',
     badge: 'Com impedância (Ω)',
     equation: 'Massa Magra = 0,734 * (altura_cm² / Ω) + 0,116 * peso_kg + C',
     note: 'C = 5,2 (masculino) ou 0 (feminino). Gordura % = ((peso - Massa Magra) / peso) * 100.'
   },
   {
     id: 'deurenberg',
-    title: 'Gordura % — Fallback (Deurenberg)',
+    title: 'Gordura % — Estimativa sem bioimpedância',
     badge: 'Sem impedância',
     equation: 'Gordura % = 1,20 * IMC + 0,23 * idade - 10,8 * sexo - 5,4',
     note: 'Usada quando a balança não envia impedância válida (101–1499 Ω). sexo = 1 (masc.) ou 0 (fem.).'
@@ -128,7 +128,7 @@ const BIOIMPEDANCE_FORMULAS: FormulaItem[] = [
   },
   {
     id: 'skeletal',
-    title: 'Massa Muscular Esquelética (Janssen, 2000)',
+    title: 'Massa Muscular Esquelética',
     badge: 'Com impedância (Ω)',
     equation: 'MME (kg) = 0,401 * (altura_cm² / Ω) + 3,825 * sexo - 0,071 * idade + 5,102',
     note: 'Sem impedância, usa estimativa proporcional de 56% (masc.) ou 54% (fem.) da Massa Muscular Total.'
@@ -305,7 +305,7 @@ export const BioimpedanceGuideView: React.FC<BioimpedanceGuideViewProps> = ({
                   3. Cada aplicativo aplica suas próprias fórmulas
                 </h3>
                 <p className="text-xs text-text-secondary leading-relaxed">
-                  O aplicativo combina <strong>peso + impedância</strong> com seu perfil (<strong>altura, idade e sexo</strong>). Por isso, mesmo com o <strong>peso idêntico</strong>, apps diferentes (como OKOK oficial e Pesaê) podem mostrar gordura ou massa muscular diferentes — o mais importante é acompanhar a <strong>tendência no mesmo app</strong>.
+                  O aplicativo combina <strong>peso + impedância</strong> com seu perfil (<strong>altura, idade e sexo</strong>). Por isso, mesmo com o <strong>peso idêntico</strong>, apps diferentes (como o app da balança e o Pesaê) podem mostrar gordura ou massa muscular diferentes — o mais importante é acompanhar a <strong>tendência no mesmo app</strong>.
                 </p>
               </div>
             </div>
@@ -487,7 +487,7 @@ export const BioimpedanceGuideView: React.FC<BioimpedanceGuideViewProps> = ({
 
           {impedanceOutOfRange && (
             <p role="status" className="text-xs text-warning font-medium">
-              Impedância fora da faixa válida (101 a 1499 Ω) — o cálculo abaixo usa o fallback de Deurenberg.
+              Sem sinal de bioimpedância válido — o cálculo abaixo usa a estimativa pelo seu perfil.
             </p>
           )}
 
@@ -505,8 +505,8 @@ export const BioimpedanceGuideView: React.FC<BioimpedanceGuideViewProps> = ({
                   }`}
                 >
                   {simulation.usedImpedance
-                    ? 'Bioimpedância (Kushner + Janssen)'
-                    : 'Estimativa sem Ω (Deurenberg)'}
+                    ? 'Com bioimpedância'
+                    : 'Estimativa sem bioimpedância'}
                 </span>
               </div>
 
@@ -524,7 +524,7 @@ export const BioimpedanceGuideView: React.FC<BioimpedanceGuideViewProps> = ({
                   </p>
                 </div>
                 <div className="p-3 rounded-xl bg-bg-app border border-border">
-                  <p className="text-xs font-medium text-text-muted">Massa Magra (LBM)</p>
+                  <p className="text-xs font-medium text-text-muted">Massa Magra</p>
                   <p className="text-base font-bold text-text-primary tabular-nums">
                     {formatBr(simulation.metrics.leanBodyMassKg.value)} kg
                   </p>
@@ -582,7 +582,7 @@ export const BioimpedanceGuideView: React.FC<BioimpedanceGuideViewProps> = ({
                 Fórmulas usadas neste app
               </h2>
               <p className="text-xs text-text-muted">
-                Equações abertas executadas localmente em bioimpedance.ts
+                Cálculos realizados diretamente no seu aparelho
               </p>
             </div>
           </div>
@@ -599,10 +599,15 @@ export const BioimpedanceGuideView: React.FC<BioimpedanceGuideViewProps> = ({
                     {item.badge}
                   </span>
                 </div>
-                <code className="block text-xs font-mono text-brand dark:text-text-primary bg-surface border border-border rounded-lg px-2.5 py-1.5 overflow-x-auto">
-                  {item.equation}
-                </code>
                 <p className="text-xs text-text-secondary leading-relaxed">{item.note}</p>
+                <details className="pt-0.5">
+                  <summary className="text-xs font-semibold text-brand dark:text-text-primary cursor-pointer select-none">
+                    Ver fórmula detalhada
+                  </summary>
+                  <code className="mt-1.5 block text-xs font-mono text-brand dark:text-text-primary bg-surface border border-border rounded-lg px-2.5 py-1.5 overflow-x-auto">
+                    {item.equation}
+                  </code>
+                </details>
               </article>
             ))}
           </div>

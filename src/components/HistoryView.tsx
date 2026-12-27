@@ -274,7 +274,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               rec.metrics.impedanceOhms === undefined || rec.metrics.impedanceOhms <= 0;
             const sourceLabel = isManual
               ? 'Manual'
-              : `OKOK · IMC ${formatPtBrNumber(rec.metrics.bmi.value, 1)}`;
+              : `Balança · IMC ${formatPtBrNumber(rec.metrics.bmi.value, 1)}`;
 
             return (
               <li key={rec.id}>

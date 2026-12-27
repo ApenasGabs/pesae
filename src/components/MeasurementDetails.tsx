@@ -545,7 +545,7 @@ export const MeasurementDetails: React.FC<MeasurementDetailsProps> = ({
                 <div className="flex items-center gap-2">
                   {notesSavedFeedback && (
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
-                      <Check className="w-3 h-3" /> Salvo offline
+                      <Check className="w-3 h-3" /> Salvo
                     </span>
                   )}
                   {!isEditingNotes && (
@@ -613,9 +613,6 @@ export const MeasurementDetails: React.FC<MeasurementDetailsProps> = ({
                   <span className="text-xs font-semibold text-text-primary">
                     Foto de progresso local
                   </span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface text-text-muted border border-border">
-                    IndexedDB
-                  </span>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -677,7 +674,7 @@ export const MeasurementDetails: React.FC<MeasurementDetailsProps> = ({
                   </button>
                   <div className="min-w-0 text-[11px] text-text-muted space-y-0.5">
                     <p className="text-text-primary font-medium">
-                      Armazenada offline no navegador
+                      Salva apenas neste aparelho
                     </p>
                     {photoRecord && (
                       <p>
@@ -834,23 +831,18 @@ export const MeasurementDetails: React.FC<MeasurementDetailsProps> = ({
             </div>
           </section>
 
-          {/* 4. Snapshot do Perfil na Data */}
+          {/* 4. Dados do Perfil na Medição */}
           <section className="p-4 bg-surface border border-border rounded-2xl space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-text-primary">
                 <User className="w-4 h-4 text-brand" />
-                Snapshot do Perfil na Medição
+                Dados do perfil nesta medição
               </div>
-              {snapshot.isLegacyFallback && (
-                <span className="text-[10px] px-2 py-0.5 rounded bg-bg-app text-text-muted border border-border">
-                  Perfil atual (registro legado)
-                </span>
-              )}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               <div className="p-2.5 rounded-xl bg-bg-app/70 border border-border">
-                <span className="text-[10px] text-text-muted block">Idade real</span>
+                <span className="text-xs text-text-muted block">Idade</span>
                 <strong className="text-text-primary">{snapshot.age} anos</strong>
               </div>
               <div className="p-2.5 rounded-xl bg-bg-app/70 border border-border">
@@ -875,12 +867,6 @@ export const MeasurementDetails: React.FC<MeasurementDetailsProps> = ({
                         { signed: true }
                       )})`
                     : 'Não definida'}
-                </strong>
-              </div>
-              <div className="p-2.5 rounded-xl bg-bg-app/70 border border-border col-span-2 sm:col-span-1">
-                <span className="text-[10px] text-text-muted block">Impedância</span>
-                <strong className="text-text-primary font-mono">
-                  {snapshot.impedanceOhms !== undefined ? `${snapshot.impedanceOhms} Ω` : '--'}
                 </strong>
               </div>
             </div>

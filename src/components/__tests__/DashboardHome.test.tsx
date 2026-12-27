@@ -87,8 +87,11 @@ describe('DashboardHome e componentes da Fase 3.1', () => {
     expect(html).not.toContain('text-[11px]');
     expect(html).toContain('data-testid="bottom-bar"');
     expect(html).toContain('data-testid="passive-scan-notice"');
-    expect(html).toContain('O navegador não encontrou sua balança');
-    expect(html).toContain('Agora não');
+    expect(html).toContain('Conexão automática indisponível neste navegador');
+    expect(html).toContain('Entendi');
+    expect(html).not.toContain('chrome://flags');
+    expect(html).not.toContain('GitHub Releases');
+    expect(html).not.toContain('balança OKOK');
     expect(html).toContain('Pesar agora');
     expect(html).toContain('data-testid="cta-more-actions"');
     expect(html).not.toContain('Parear GATT');

@@ -368,17 +368,6 @@ export const ReportView: React.FC<ReportViewProps> = ({
               rating: (Math.abs(m.weightGoalDeltaKg) <= 1 ? 'healthy' : 'moderate') as HealthRating
             }
           ]
-        : []),
-      ...(m.impedanceOhms !== undefined && m.impedanceOhms > 0
-        ? [
-            {
-              id: 'impedanceOhms',
-              label: 'Impedância',
-              valueText: `${Math.round(m.impedanceOhms)} Ω`,
-              statusText: 'Bioimpedância',
-              rating: 'healthy' as HealthRating
-            }
-          ]
         : [])
     ];
 

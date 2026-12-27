@@ -608,7 +608,7 @@ export const buildDetailedMetricItems = (
       maxHealthy: maxHealthyWaterL,
       scaleMin: 20,
       scaleMax: Math.max(65, Number((m.waterLiters.value * 1.3).toFixed(1))),
-      description: 'Volume estimado de água intra e extracelular em litros (aprox. 73.2% da LBM).',
+      description: 'Volume estimado de água intra e extracelular em litros (aprox. 73.2% da massa livre de gordura).',
       referenceText: `Referência estimada: ${minHealthyWaterL} – ${maxHealthyWaterL} L`
     },
     {
@@ -660,7 +660,7 @@ export const buildDetailedMetricItems = (
     },
     {
       id: 'leanBodyMassKg',
-      label: 'Massa Livre de Gordura (LBM)',
+      label: 'Massa Livre de Gordura',
       value: m.leanBodyMassKg.value,
       formattedValue: m.leanBodyMassKg.value.toFixed(1),
       unit: 'kg',

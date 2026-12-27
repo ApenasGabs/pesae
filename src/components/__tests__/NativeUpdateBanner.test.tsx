@@ -35,11 +35,12 @@ describe('NativeUpdateBanner', () => {
     };
 
     const html = renderToStaticMarkup(<NativeUpdateBanner otaResult={nativeRequired} />);
-    expect(html).toContain('Nova versão do APK disponível (v1.1)');
+    expect(html).toContain('Nova versão do app disponível (v1.1)');
     expect(html).toContain('bg-surface glass-surface');
     expect(html).toContain('bg-brand');
     expect(html).toContain('text-on-brand');
-    expect(html).toContain('Baixar APK');
+    expect(html).toContain('Atualizar');
+    expect(html).not.toContain('Baixar APK');
     expect(html).toContain(
       'https://github.com/ApenasGabs/smart-scale-pwa/releases/latest/download/SmartScale-android.apk'
     );

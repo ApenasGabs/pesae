@@ -23,7 +23,7 @@ export const WeighingInProgressView: React.FC<WeighingInProgressViewProps> = ({
   onCancel,
   onManualFallback
 }) => {
-  const scaleName = reading.deviceName || deviceName || 'OKOK Smart Scale';
+  const scaleName = reading.deviceName || deviceName || 'sua balança';
   const hasScaleSignal =
     status === 'connected' || status === 'measuring' || reading.weightKg > 0;
   const hasWeightReading = reading.weightKg > 0;
@@ -92,7 +92,7 @@ export const WeighingInProgressView: React.FC<WeighingInProgressViewProps> = ({
             Suba na balança
           </h2>
           <p className="text-sm font-medium text-text-secondary leading-relaxed">
-            Fique parada, descalça, até o peso estabilizar. Estamos escutando a{' '}
+            Fique parada, descalça, até o peso estabilizar. Estamos aguardando o sinal de{' '}
             {scaleName}.
           </p>
         </div>

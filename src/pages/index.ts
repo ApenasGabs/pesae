@@ -3,7 +3,6 @@ export { HistoryPage } from './HistoryPage';
 export { MeasurementDetailsPage } from './MeasurementDetailsPage';
 export { ReportPage } from './ReportPage';
 export { ProfilePage } from './ProfilePage';
-export { AboutPage } from './AboutPage';
 export { ImportExportPage } from './ImportExportPage';
 export { BioimpedanceGuidePage } from './BioimpedanceGuidePage';
 export { WeighingPage } from './WeighingPage';

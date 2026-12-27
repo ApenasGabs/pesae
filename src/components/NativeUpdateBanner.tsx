@@ -27,10 +27,10 @@ export const NativeUpdateBanner: React.FC<NativeUpdateBannerProps> = ({ otaResul
         </div>
         <div className="min-w-0">
           <h4 className="text-xs font-bold text-text-primary">
-            Nova versão do APK disponível{nextNativeVersion ? ` (v${nextNativeVersion})` : ''}
+            Nova versão do app disponível{nextNativeVersion ? ` (v${nextNativeVersion})` : ''}
           </h4>
           <p className="text-[11px] text-text-secondary">
-            Esta atualização inclui melhorias nativas no Android. Baixe o novo APK para atualizar.
+            Atualize o aplicativo para receber melhorias.
           </p>
         </div>
       </div>
@@ -42,13 +42,13 @@ export const NativeUpdateBanner: React.FC<NativeUpdateBannerProps> = ({ otaResul
           rel="noopener noreferrer"
           className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-brand hover:opacity-90 text-on-brand font-bold text-xs rounded-xl shadow-md transition-all active:scale-95"
         >
-          <Download className="w-3.5 h-3.5" /> Baixar APK
+          <Download className="w-3.5 h-3.5" /> Atualizar
           <ExternalLink className="w-3 h-3" />
         </a>
         <button
           type="button"
           onClick={() => setIsDismissed(true)}
-          aria-label="Fechar aviso de atualização do APK"
+          aria-label="Fechar aviso de atualização do app"
           className="min-w-[44px] min-h-[44px] flex items-center justify-center text-text-muted hover:text-text-primary rounded-xl transition-colors"
         >
           <X className="w-4 h-4" />

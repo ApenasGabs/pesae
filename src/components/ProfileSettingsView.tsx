@@ -26,15 +26,13 @@ import { UserAvatar } from './UserAvatar';
 import { ScaleSettingsView } from './ScaleSettingsView';
 import { PetsView } from './PetsView';
 import { resolveEffectiveTheme } from '../services/theme';
-import { getDefaultGlassOpacity, resolveGlassOpacity } from '../styles/tokens';
+import { resolveGlassOpacity } from '../styles/tokens';
 import {
   Activity,
   Bell,
   Check,
   ChevronRight,
   Cloud,
-  Download,
-  ExternalLink,
   FileSpreadsheet,
   Info,
   LucideIcon,
@@ -52,7 +50,6 @@ import {
   Users
 } from 'lucide-react';
 import {
-  DEFAULT_APK_DOWNLOAD_URL,
   getBuiltInWebVersion,
   OtaCheckResult,
   OtaUpdateStatus,
@@ -197,6 +194,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
     reminders
   } = settings;
   const webVersion = otaVersionInfo?.webVersion ?? getBuiltInWebVersion();
+  const displayVersion = webVersion.split('-')[0] || webVersion;
   const nativeVersion = otaVersionInfo?.nativeVersion ?? null;
   const isNative = otaVersionInfo?.isNative ?? false;
   const isCheckingUpdates = otaStatus === 'checking' || otaStatus === 'downloading';
@@ -489,7 +487,6 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
 
   if (subView === 'appearance') {
     const effectiveTheme = resolveEffectiveTheme(themeMode);
-    const defaultGlassOpacity = getDefaultGlassOpacity(effectiveTheme);
     const currentGlassOpacity = resolveGlassOpacity(effectiveTheme, glassOpacity);
     const isCustomGlassOpacity = glassOpacity !== null;
 
@@ -603,10 +600,6 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                   onChange={(e) => onUpdateSettings({ glassOpacity: Number(e.target.value) })}
                   className="w-full min-h-[44px] accent-brand cursor-pointer"
                 />
-
-                <p className="text-xs font-medium text-text-muted">
-                  Padrão do tema atual: {defaultGlassOpacity}% (Claro: {getDefaultGlassOpacity('light')}% · Escuro: {getDefaultGlassOpacity('dark')}%)
-                </p>
               </div>
             )}
           </div>
@@ -718,17 +711,17 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-text-primary">Privacidade & Código Aberto</h3>
+              <h3 className="text-base font-bold text-text-primary">Privacidade em primeiro lugar</h3>
               <p className="text-xs font-medium text-text-muted">
-                Dados armazenados localmente no dispositivo
+                Seus dados ficam armazenados localmente no seu dispositivo
               </p>
             </div>
           </div>
 
           <div className="pt-3 border-t border-border space-y-3">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-text-secondary font-medium">Versão web</span>
-              <span className="font-semibold text-text-primary">{webVersion}</span>
+              <span className="text-text-secondary font-medium">Versão</span>
+              <span className="font-semibold text-text-primary">{displayVersion}</span>
             </div>
             {isNative && nativeVersion && (
               <div className="flex items-center justify-between text-sm">
@@ -753,16 +746,6 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                 <RefreshCw className={`w-4 h-4 ${isCheckingUpdates ? 'animate-spin' : ''}`} />
                 Verificar atualizações
               </button>
-              <a
-                href={DEFAULT_APK_DOWNLOAD_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-[44px] px-4 rounded-xl bg-bg-app border border-border text-text-primary text-sm font-semibold inline-flex items-center gap-2"
-              >
-                <Download className="w-4 h-4" />
-                Baixar APK
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
             </div>
           </div>
         </section>
@@ -778,7 +761,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
         ? 'procurando'
         : 'desconectada';
 
-  const scaleSupportText = `${deviceName || 'OKOK'} · ${scaleStatusShort}`;
+  const scaleSupportText = `${deviceName || 'Balança'} · ${scaleStatusShort}`;
   const petsSupportText =
     pets.length > 0 ? pets.map((p) => p.name).join(', ') : 'Nenhum pet cadastrado';
   const remindersSupportText = reminders.weighInEnabled
@@ -847,7 +830,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
     {
       id: 'import-export',
       title: 'Importar e exportar',
-      subtitle: 'CSV, OKOK',
+      subtitle: 'CSV e planilhas',
       Icon: FileSpreadsheet,
       onClick: () => {
         if (onOpenImportExport) onOpenImportExport();
@@ -885,7 +868,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
     {
       id: 'about',
       title: 'Sobre e privacidade',
-      subtitle: `Versão ${webVersion}`,
+      subtitle: `Versão ${displayVersion}`,
       Icon: Info,
       onClick: () => setSubView('about'),
       testId: 'profile-row-about'

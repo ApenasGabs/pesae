@@ -155,14 +155,17 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
   userName,
   recordsCount
 }) => {
+  const isDev = import.meta.env.DEV;
+  const resolveEffectiveProvider = (raw?: string): SyncProviderId => {
+    if (!isDev) return 'google_oauth';
+    if (raw === 'apps_script') return 'apps_script';
+    if (raw === 'google_oauth') return 'google_oauth';
+    return 'service_account';
+  };
+
   const initialConfig = useMemo(() => sheetsSyncService.getConfig(), []);
   const initialStoredToken = useMemo(() => getStoredOAuthToken(), []);
-  const initialProvider: SyncProviderId =
-    initialConfig.provider === 'apps_script'
-      ? 'apps_script'
-      : initialConfig.provider === 'google_oauth'
-        ? 'google_oauth'
-        : 'service_account';
+  const initialProvider: SyncProviderId = resolveEffectiveProvider(initialConfig.provider);
   const initialHasTarget =
     initialProvider === 'service_account'
       ? Boolean(initialConfig.spreadsheetUrl || initialConfig.spreadsheetId)
@@ -209,12 +212,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const current = sheetsSyncService.getConfig();
-    const resolvedProvider: SyncProviderId =
-      current.provider === 'apps_script'
-        ? 'apps_script'
-        : current.provider === 'google_oauth'
-          ? 'google_oauth'
-          : 'service_account';
+    const resolvedProvider: SyncProviderId = resolveEffectiveProvider(current.provider);
     setProvider(resolvedProvider);
     setSpreadsheetUrl(current.spreadsheetUrl ?? '');
     setWebAppUrl(current.webAppUrl);
@@ -268,7 +266,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
         : appsScriptCheck.valid;
   const activeValidationError =
     provider === 'google_oauth'
-      ? 'Conecte sua conta Google usando o botão acima para provisionar a planilha.'
+      ? 'Conecte sua conta Google usando o botão acima para criar ou conectar a planilha.'
       : provider === 'service_account'
         ? sheetCheck.error
         : appsScriptCheck.error;
@@ -317,7 +315,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
     } catch (err: unknown) {
       setFeedback({
         kind: 'error',
-        message: err instanceof Error ? err.message : 'Falha ao conectar com o Google OAuth.'
+        message: err instanceof Error ? err.message : 'Falha ao conectar com sua conta Google.'
       });
     } finally {
       setIsConnectingOAuth(false);
@@ -696,7 +694,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
               onClick={() => setShowAdvancedSetup((prev) => !prev)}
               className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-surface border border-border text-sm font-semibold text-text-secondary flex items-center justify-between gap-2 hover:bg-bg-app transition-colors"
             >
-              <span>Método de conexão e opções avançadas</span>
+              <span>{import.meta.env.DEV ? 'Método de conexão e opções avançadas' : 'Opções da conta Google'}</span>
               {showAdvancedSetup ? (
                 <ChevronUp className="w-4 h-4 shrink-0" />
               ) : (
@@ -707,90 +705,87 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
 
           {showAdvancedSetup && (
             <div className="space-y-4">
-              {/* Seletor de Modo */}
-              <div
-                role="tablist"
-                aria-label="Método de conexão com Google Sheets"
-                className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-1.5 bg-surface border border-border rounded-xl"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={provider === 'google_oauth'}
-                  onClick={() => {
-                    setProvider('google_oauth');
-                    setFeedback(null);
-                  }}
-                  className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold transition-colors min-w-0 truncate ${
-                    provider === 'google_oauth'
-                      ? 'bg-brand text-on-brand'
-                      : 'text-text-secondary hover:bg-bg-app'
-                  }`}
+              {/* Seletor de Modo (apenas em desenvolvimento) */}
+              {import.meta.env.DEV && (
+                <div
+                  role="tablist"
+                  aria-label="Método de conexão com Google Sheets"
+                  className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-1.5 bg-surface border border-border rounded-xl"
                 >
-                  Google Sheets (OAuth)
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={provider === 'service_account'}
-                  onClick={() => {
-                    setProvider('service_account');
-                    setFeedback(null);
-                  }}
-                  className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold transition-colors min-w-0 truncate ${
-                    provider === 'service_account'
-                      ? 'bg-brand text-on-brand'
-                      : 'text-text-secondary hover:bg-bg-app'
-                  }`}
-                >
-                  Planilha Padrão (Simples)
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={provider === 'apps_script'}
-                  onClick={() => {
-                    setProvider('apps_script');
-                    setFeedback(null);
-                  }}
-                  className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold transition-colors min-w-0 truncate ${
-                    provider === 'apps_script'
-                      ? 'bg-brand text-on-brand'
-                      : 'text-text-secondary hover:bg-bg-app'
-                  }`}
-                >
-                  Apps Script (Avançado)
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={provider === 'google_oauth'}
+                    onClick={() => {
+                      setProvider('google_oauth');
+                      setFeedback(null);
+                    }}
+                    className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold transition-colors min-w-0 truncate ${
+                      provider === 'google_oauth'
+                        ? 'bg-brand text-on-brand'
+                        : 'text-text-secondary hover:bg-bg-app'
+                    }`}
+                  >
+                    Google Sheets (OAuth)
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={provider === 'service_account'}
+                    onClick={() => {
+                      setProvider('service_account');
+                      setFeedback(null);
+                    }}
+                    className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold transition-colors min-w-0 truncate ${
+                      provider === 'service_account'
+                        ? 'bg-brand text-on-brand'
+                        : 'text-text-secondary hover:bg-bg-app'
+                    }`}
+                  >
+                    Planilha Padrão (Simples)
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={provider === 'apps_script'}
+                    onClick={() => {
+                      setProvider('apps_script');
+                      setFeedback(null);
+                    }}
+                    className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold transition-colors min-w-0 truncate ${
+                      provider === 'apps_script'
+                        ? 'bg-brand text-on-brand'
+                        : 'text-text-secondary hover:bg-bg-app'
+                    }`}
+                  >
+                    Apps Script (Avançado)
+                  </button>
+                </div>
+              )}
 
-              {provider === 'google_oauth' ? (
+              {!import.meta.env.DEV || provider === 'google_oauth' ? (
                 <div className="p-4 bg-surface border border-border rounded-xl space-y-3">
                   <div>
                     <h3 className="text-xs font-bold uppercase tracking-wider text-brand dark:text-text-primary">
-                      Conexão Nativa em 1 Clique (Escopo drive.file)
+                      Conexão com sua conta Google
                     </h3>
                     <p className="text-xs text-text-muted mt-1">
-                      Cria e sincroniza automaticamente a planilha{' '}
-                      <code className="text-text-primary">Pesaê - Histórico</code> com abas{' '}
-                      <code className="text-text-primary">Medicoes</code>,{' '}
-                      <code className="text-text-primary">Perfil</code> e{' '}
-                      <code className="text-text-primary">Habitos</code>.
+                      Cria e sincroniza automaticamente sua planilha{' '}
+                      <strong className="text-text-primary">Pesaê - Histórico</strong> no Google Drive.
                     </p>
                   </div>
 
                   <div className="p-3 rounded-xl bg-bg-app border border-border flex items-start gap-2.5 text-xs text-text-secondary">
                     <ShieldCheck className="w-4 h-4 text-success shrink-0 mt-0.5" />
                     <span>
-                      <strong>Privacidade estrita:</strong> utiliza exclusivamente o escopo{' '}
-                      <code className="text-brand dark:text-text-primary">drive.file</code>. O Pesaê acessa apenas a
-                      planilha criada pelo próprio app, sem leitura de outros arquivos do seu Google Drive.
+                      <strong>Privacidade estrita:</strong> o Pesaê acessa apenas a planilha criada
+                      por ele no seu Google Drive, sem leitura de outros arquivos.
                     </span>
                   </div>
 
                   {!oauthClientConfigured && (
                     <div className="p-3 rounded-xl bg-warning-tint border border-warning text-xs text-warning">
-                      Variável <code>VITE_GOOGLE_CLIENT_ID</code> não configurada neste ambiente.
-                      Veja o README para configurar o OAuth no Google Cloud Console.
+                      A conexão com o Google está temporariamente indisponível neste ambiente.
                     </div>
                   )}
 
@@ -809,8 +804,8 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
                       {isConnectingOAuth
                         ? 'Conectando...'
                         : oauthConnected
-                          ? 'Reconectar Google Sheets (OAuth)'
-                          : 'Conectar Google Sheets (OAuth)'}
+                          ? 'Reconectar conta Google'
+                          : 'Conectar conta Google'}
                     </button>
                   </div>
                 </div>

@@ -119,7 +119,8 @@ describe('Pets UI (PetsSection, PetProfileModal & QuickActionSheet)', () => {
     );
     expect(profileHtml).toContain('data-testid="pet-export-ics-btn"');
     expect(profileHtml).toContain('data-testid="pet-google-calendar-link"');
-    expect(profileHtml).toContain('Baixar .ics (Agenda)');
+    expect(profileHtml).toContain('Adicionar à agenda do aparelho');
+    expect(profileHtml).not.toContain('.ics');
     expect(profileHtml).toContain('data-testid="pet-profile-modal-header"');
     expect(profileHtml).toContain('data-testid="pet-profile-modal-footer"');
     expect(profileHtml).toContain('max-h-[90dvh]');

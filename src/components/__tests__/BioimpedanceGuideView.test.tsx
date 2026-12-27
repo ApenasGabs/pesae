@@ -40,11 +40,10 @@ describe('BioimpedanceGuideView', () => {
     expect(html).toContain('A balança envia só Peso + Impedância (Ω)');
     expect(html).toContain('512 Ω');
     expect(html).toContain('Copiar Ω');
-    expect(html).toContain('Bioimpedância (Kushner + Janssen)');
-    expect(html).toContain('Kushner');
-    expect(html).toContain('Deurenberg');
-    expect(html).toContain('Janssen');
-    expect(html).toContain('Mifflin-St Jeor');
+    expect(html).toContain('Com bioimpedância');
+    expect(html).not.toContain('bioimpedance.ts');
+    expect(html).not.toContain('Fallback (Deurenberg)');
+    expect(html).toContain('Ver fórmula detalhada');
     expect(html).toContain('data-testid="bioimpedance-back-button"');
     expect(html).toContain('px-5 min-[390px]:px-6');
   });
@@ -65,7 +64,7 @@ describe('BioimpedanceGuideView', () => {
 
     expect(html).toContain('Não registrada');
     expect(html).not.toContain('data-testid="bio-copy-impedance"');
-    expect(html).toContain('Estimativa sem Ω (Deurenberg)');
+    expect(html).toContain('Estimativa sem bioimpedância');
   });
 
   it('computeBioimpedanceSimulation alterna corretamente entre Kushner e Deurenberg', () => {

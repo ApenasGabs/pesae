@@ -219,7 +219,7 @@ export const checkAndApplyOtaUpdate = async (
       return {
         status: 'unsupported',
         current,
-        message: 'Atualizações OTA nativas disponíveis apenas no APK Android. No PWA, o navegador atualiza automaticamente.'
+        message: 'No navegador, o aplicativo atualiza automaticamente.'
       };
     }
 
@@ -252,7 +252,7 @@ export const checkAndApplyOtaUpdate = async (
         current,
         remote,
         apkUrl: remote.apkUrl,
-        message: `Nova versão do APK (v${remote.nativeVersion}) disponível para download.`
+        message: `Nova versão do aplicativo (v${remote.nativeVersion}) disponível.`
       };
     }
 
@@ -279,13 +279,13 @@ export const checkAndApplyOtaUpdate = async (
         };
       } catch (err) {
         const msg =
-          err instanceof Error ? err.message : 'Falha ao baixar bundle OTA.';
+          err instanceof Error ? err.message : 'Falha ao baixar atualização.';
         onStatusChange?.('error');
         return {
           status: 'error',
           current,
           remote,
-          message: `Erro ao aplicar atualização OTA: ${msg}`
+          message: `Não foi possível aplicar a atualização: ${msg}`
         };
       }
     }

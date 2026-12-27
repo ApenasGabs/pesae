@@ -92,7 +92,9 @@ describe('googleOAuth', () => {
       )
     );
 
-    await expect(exchangePkceCode('auth-code', 'state-invalido')).rejects.toThrow(/CSRF/);
+    await expect(exchangePkceCode('auth-code', 'state-invalido')).rejects.toThrow(
+      /Não foi possível validar o login com o Google/
+    );
 
     await createPkceSession('https://scale.apenasgabs.dev/');
     const session = JSON.parse(storage.getItem(GOOGLE_OAUTH_STORAGE_KEYS.PKCE) || '{}') as {

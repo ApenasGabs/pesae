@@ -188,7 +188,7 @@ describe('navigationHistory — pilha, prioridade de Voltar e History API', () =
     }
 
     // Abas secundárias -> retornam para home (measure)
-    for (const tab of ['history', 'report', 'profile', 'about'] as const) {
+    for (const tab of ['history', 'report', 'profile'] as const) {
       const atTab: NavigationSnapshot = { ...ROOT_NAVIGATION_SNAPSHOT, activeTab: tab };
       const backToHome = stepBackNavigationSnapshot(atTab);
       expect(backToHome).toEqual(ROOT_NAVIGATION_SNAPSHOT);

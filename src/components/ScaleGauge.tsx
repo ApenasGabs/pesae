@@ -1,15 +1,12 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { BluetoothStatus, WeightUnit } from '../types';
 import { formatWeight, formatWeightValue } from '../services/units';
-import { BluetoothScaleService, CHROME_EXPERIMENTAL_FLAG_URL, ANDROID_APK_RELEASES_URL } from '../services/bluetooth';
 import {
   CheckCircle2,
   Loader2,
   Target,
   AlertTriangle,
-  Radio,
-  Copy,
-  Check
+  Radio
 } from 'lucide-react';
 
 interface ScaleGaugeProps {
@@ -35,36 +32,23 @@ export const ScaleGauge: React.FC<ScaleGaugeProps> = ({
   targetWeight,
   weightUnit = 'kg',
   deviceName,
-  protocol,
   isPassiveScanSupported,
   errorMessage,
   onStartPassiveScan,
   onDisconnect
 }) => {
-  const [flagCopied, setFlagCopied] = useState(false);
-
-  const handleCopyFlagUrl = async () => {
-    try {
-      await navigator.clipboard.writeText(CHROME_EXPERIMENTAL_FLAG_URL);
-      setFlagCopied(true);
-      window.setTimeout(() => setFlagCopied(false), 2000);
-    } catch {
-      // Fallback silencioso se o navegador bloquear clipboard
-    }
-  };
-
   const getStatusBadge = () => {
     switch (status) {
       case 'scanning':
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-warning-tint text-warning border border-warning/30">
-            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Buscando balança BLE...
+            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Procurando balança...
           </span>
         );
       case 'connecting':
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-brand-tint text-brand dark:text-text-primary border border-brand/30">
-            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Conectando GATT...
+            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Conectando...
           </span>
         );
       case 'measuring':
@@ -110,11 +94,6 @@ export const ScaleGauge: React.FC<ScaleGaugeProps> = ({
       <div className="w-full flex items-center justify-between mb-4 flex-wrap gap-2">
         <div className="flex items-center gap-2 flex-wrap">
           {getStatusBadge()}
-          {protocol && (
-            <span className="text-[10px] px-2 py-0.5 rounded bg-bg-app border border-border text-text-secondary font-mono">
-              {protocol}
-            </span>
-          )}
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -124,7 +103,7 @@ export const ScaleGauge: React.FC<ScaleGaugeProps> = ({
               onClick={onStartPassiveScan}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-brand hover:opacity-90 active:scale-95 text-on-brand font-bold text-xs rounded-xl shadow-sm transition-all"
             >
-              <Radio className="w-4 h-4" /> Escutar Broadcast (OKOK)
+              <Radio className="w-4 h-4" /> Conectar balança
             </button>
           ) : (
             <button
@@ -146,57 +125,14 @@ export const ScaleGauge: React.FC<ScaleGaugeProps> = ({
         </div>
       )}
 
-      {/* Orientações específicas para Android / Flag Chrome */}
-      {isIdle && !BluetoothScaleService.isNativePlatform() && !isPassiveScanSupported && (
-        <div className="w-full mb-3 p-3.5 bg-warning-tint border border-warning/30 rounded-2xl text-xs text-text-secondary space-y-2">
-          <p className="font-bold text-warning flex items-center gap-1.5">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            Ative o Scanner Passivo no Chrome (1x) para balanças OKOK
-          </p>
-          <p className="text-[11px] text-text-secondary leading-relaxed">
-            Balanças OKOK enviam o peso por broadcast não-conectável e por isso <strong className="text-text-primary">não aparecem no popup de pareamento</strong>. Para captar o peso direto no navegador Android:
-          </p>
-          <ol className="list-decimal list-inside text-text-secondary space-y-1 text-[11px]">
-            <li>Copie o endereço abaixo e cole na barra de endereços do Chrome:</li>
-            <li>Mude para <strong className="text-text-primary">Enabled</strong> e toque em <strong className="text-text-primary">Relaunch</strong> (reiniciar o Chrome).</li>
-            <li>Volte aqui, <strong className="text-text-primary">suba na balança</strong> para acender o visor e toque em <strong className="text-text-primary">Escutar Broadcast (OKOK)</strong>.</li>
-          </ol>
-          <div className="flex items-center gap-2 pt-1">
-            <code className="flex-1 px-2.5 py-1.5 rounded-lg bg-surface border border-border text-[10px] text-brand dark:text-text-primary truncate">
-              {CHROME_EXPERIMENTAL_FLAG_URL}
-            </code>
-            <button
-              type="button"
-              onClick={handleCopyFlagUrl}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-surface hover:bg-bg-app border border-warning/40 text-warning text-[11px] font-semibold shrink-0 transition-colors"
-            >
-              {flagCopied ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
-              {flagCopied ? 'Copiado!' : 'Copiar'}
-            </button>
-          </div>
-          <p className="text-[10px] text-text-muted">
-            Dica Android: feche o app oficial OKOK em segundo plano e verifique se o Chrome tem permissão de <strong className="text-text-secondary">Dispositivos por perto / Localização</strong>. Ou baixe o{' '}
-            <a
-              href={ANDROID_APK_RELEASES_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-brand dark:text-text-primary hover:opacity-80 underline font-semibold"
-            >
-              App Android (.apk)
-            </a>
-            .
-          </p>
-        </div>
-      )}
-
       {isIdle && isPassiveScanSupported && (
         <div className="w-full mb-3 p-3 bg-brand-tint/60 border border-brand/30 rounded-2xl text-xs text-text-secondary flex items-start gap-2.5">
           <Radio className="w-4 h-4 text-brand dark:text-text-primary shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold text-brand dark:text-text-primary">Scanner Passivo BLE pronto!</p>
+            <p className="font-semibold text-brand dark:text-text-primary">Balança pronta para leitura</p>
             <ol className="list-decimal list-inside text-text-secondary space-y-0.5 mt-1 text-[11px]">
-              <li>Toque em <strong className="text-text-primary">Escutar Broadcast (OKOK)</strong> e aceite a permissão de scan.</li>
-              <li>Suba descalço na balança para <strong className="text-text-primary">acender o display</strong> — o peso aparece automaticamente.</li>
+              <li>Toque em <strong className="text-text-primary">Conectar balança</strong> e aceite a permissão de Bluetooth.</li>
+              <li>Suba descalço na balança para <strong className="text-text-primary">acender o visor</strong> — o peso aparece automaticamente.</li>
             </ol>
           </div>
         </div>
