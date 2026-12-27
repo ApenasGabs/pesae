@@ -98,6 +98,8 @@ interface ProfileSettingsViewProps {
   onOpenBioimpedanceGuide?: () => void;
   onOpenSheetsSync?: () => void;
   initialSubView?: ProfileSubView;
+  subView?: ProfileSubView;
+  onSubViewChange?: (subView: ProfileSubView) => void;
 }
 
 const WEIGHT_UNIT_OPTIONS: Array<{ id: WeightUnit; label: string; desc: string }> = [
@@ -178,9 +180,13 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
   onOpenImportExport,
   onOpenBioimpedanceGuide,
   onOpenSheetsSync,
-  initialSubView = 'main'
+  initialSubView = 'main',
+  subView: controlledSubView,
+  onSubViewChange
 }) => {
-  const [subView, setSubView] = useState<ProfileSubView>(initialSubView);
+  const [internalSubView, setInternalSubView] = useState<ProfileSubView>(initialSubView);
+  const subView = controlledSubView ?? internalSubView;
+  const setSubView = onSubViewChange ?? setInternalSubView;
   const {
     weightUnit,
     heightUnit,

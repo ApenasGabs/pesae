@@ -8,6 +8,7 @@ const AppShell: React.FC = () => {
   const {
     activeTab,
     setActiveTab,
+    setProfileSubView,
     selectedRecord,
     setSelectedRecordId,
     weighingFlow,
@@ -57,18 +58,22 @@ const AppShell: React.FC = () => {
           }
           onSelectHome={() => {
             setSelectedRecordId(null);
+            setProfileSubView('main');
             setActiveTab('measure');
           }}
           onOpenHistory={() => {
             setSelectedRecordId(null);
+            setProfileSubView('main');
             setActiveTab('history');
           }}
           onOpenReport={() => {
             setSelectedRecordId(null);
+            setProfileSubView('main');
             setActiveTab('report');
           }}
           onOpenProfile={() => {
             setSelectedRecordId(null);
+            setProfileSubView('main');
             setActiveTab('profile');
           }}
         />

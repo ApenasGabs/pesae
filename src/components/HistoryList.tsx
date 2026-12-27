@@ -19,6 +19,7 @@ import {
   ShiftFilter
 } from '../services/historyAnalytics';
 import { HistoryComparisonModal } from './HistoryComparisonModal';
+import { useNavigationOverlay } from '../hooks/useNavigationOverlay';
 import {
   Trash2,
   Calendar,
@@ -102,6 +103,12 @@ export const HistoryList: React.FC<HistoryListProps> = ({
     const idSet = new Set(selectedIds);
     return records.filter((r) => idSet.has(r.id));
   }, [records, selectedIds]);
+
+  useNavigationOverlay(
+    'history-comparison',
+    Boolean(isComparisonOpen && selectedRecords.length === 2),
+    () => setIsComparisonOpen(false)
+  );
 
   const handleClearFilters = () => {
     setShiftFilter('all');

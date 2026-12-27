@@ -585,5 +585,9 @@ export const decodeMigrationHash = async (hash: string): Promise<MigrationPayloa
 export const clearMigrationHash = (): void => {
   if (typeof window === 'undefined' || !window.history?.replaceState) return;
   if (!window.location.hash.startsWith(MIGRATION_HASH_PREFIX)) return;
-  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+  window.history.replaceState(
+    window.history.state ?? null,
+    '',
+    `${window.location.pathname}${window.location.search}`
+  );
 };
