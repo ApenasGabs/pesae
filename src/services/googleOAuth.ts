@@ -24,6 +24,7 @@ export interface GoogleOAuthTokenState {
   accessToken: string;
   expiresAtMs: number;
   refreshToken?: string;
+  refreshViaBackend?: boolean;
   scope: string;
   email?: string;
 }
@@ -58,6 +59,18 @@ interface GisTokenClient {
   requestAccessToken: (overrideConfig?: { prompt?: string }) => void;
 }
 
+interface GisCodeResponse {
+  code?: string;
+  scope?: string;
+  state?: string;
+  error?: string;
+  error_description?: string;
+}
+
+interface GisCodeClient {
+  requestCode: () => void;
+}
+
 interface GoogleAccountsWindow extends Window {
   google?: {
     accounts?: {
@@ -68,6 +81,16 @@ interface GoogleAccountsWindow extends Window {
           callback: (response: GisTokenResponse) => void;
           error_callback?: (error: { type?: string; message?: string }) => void;
         }) => GisTokenClient;
+        initCodeClient?: (config: {
+          client_id: string;
+          scope: string;
+          ux_mode?: 'popup' | 'redirect';
+          redirect_uri?: string;
+          access_type?: 'offline' | 'online';
+          prompt?: string;
+          callback: (response: GisCodeResponse) => void;
+          error_callback?: (error: { type?: string; message?: string }) => void;
+        }) => GisCodeClient;
       };
     };
   };
@@ -75,6 +98,8 @@ interface GoogleAccountsWindow extends Window {
 
 let gisScriptLoadPromise: Promise<void> | null = null;
 let pendingNativeOAuthWaiter: PendingNativeOAuthWaiter | null = null;
+let oauthBackendConfiguredCache: boolean | null = null;
+let inFlightRefreshPromise: Promise<GoogleOAuthTokenState> | null = null;
 
 const normalizeEnvValue = (val: unknown): string =>
   typeof val === 'string' ? val.trim() : '';
@@ -151,6 +176,8 @@ export const buildNativeOAuthCallbackUrl = (options: {
   state: string;
   accessToken?: string;
   expiresIn?: number;
+  refreshToken?: string;
+  refreshViaBackend?: boolean;
   error?: string;
   scope?: string;
 }): string => {
@@ -174,6 +201,12 @@ export const buildNativeOAuthCallbackUrl = (options: {
   fragmentParams.set('access_token', options.accessToken ?? '');
   fragmentParams.set('expires_in', String(expiresInSec));
   fragmentParams.set('state', options.state.trim());
+  if (options.refreshToken?.trim()) {
+    fragmentParams.set('refresh_token', options.refreshToken.trim());
+    if (options.refreshViaBackend) {
+      fragmentParams.set('refresh_via_backend', '1');
+    }
+  }
   if (options.scope?.trim()) {
     fragmentParams.set('scope', options.scope.trim());
   }
@@ -235,6 +268,7 @@ export const getStoredOAuthToken = (): GoogleOAuthTokenState | null => {
       accessToken: parsed.accessToken,
       expiresAtMs: parsed.expiresAtMs,
       refreshToken: typeof parsed.refreshToken === 'string' ? parsed.refreshToken : undefined,
+      ...(parsed.refreshViaBackend === true ? { refreshViaBackend: true } : {}),
       scope: typeof parsed.scope === 'string' ? parsed.scope : GOOGLE_DRIVE_FILE_SCOPE,
       email: typeof parsed.email === 'string' ? parsed.email : undefined
     };
@@ -257,6 +291,24 @@ export const isOAuthTokenValid = (
 ): boolean => {
   if (!token || !token.accessToken) return false;
   return token.expiresAtMs - 60_000 > nowMs;
+};
+
+export const hasUsableOAuthSession = (
+  token: GoogleOAuthTokenState | null = getStoredOAuthToken(),
+  nowMs = Date.now()
+): boolean => {
+  if (!token || !token.accessToken) return false;
+  return isOAuthTokenValid(token, nowMs) || Boolean(token.refreshToken?.trim());
+};
+
+export const isOAuthSessionExpiredError = (err: unknown): boolean => {
+  if (!err) return false;
+  const status = (err as { status?: unknown })?.status;
+  if (status === 401) return true;
+  const message = err instanceof Error ? err.message : String(err);
+  return /sess[aã]o google expirada|conex[aã]o com o google expirou|invalid_grant|reconecte sua conta google|n[aã]o foi poss[ií]vel renovar a conex[aã]o|\b401\b/i.test(
+    message
+  );
 };
 
 const base64UrlEncode = (bytes: Uint8Array): string => {
@@ -417,6 +469,131 @@ export const exchangePkceCode = async (
   return tokenState;
 };
 
+export const resolveOAuthTokenEndpoint = (): string => {
+  const envUrl = normalizeEnvValue(import.meta.env.VITE_OAUTH_TOKEN_URL);
+  if (envUrl) return envUrl;
+
+  if (typeof window !== 'undefined') {
+    const origin = window.location?.origin ?? '';
+    if (origin === 'https://localhost' || origin.startsWith('capacitor://')) {
+      return `${getNativeOAuthBridgeOrigin()}/api/oauth-token`;
+    }
+  }
+
+  return '/api/oauth-token';
+};
+
+export const resetOAuthBackendCacheForTests = (): void => {
+  oauthBackendConfiguredCache = null;
+  inFlightRefreshPromise = null;
+};
+
+export const isOAuthBackendConfigured = async (
+  options: { forceRefresh?: boolean; timeoutMs?: number } = {}
+): Promise<boolean> => {
+  if (!options.forceRefresh && oauthBackendConfiguredCache !== null) {
+    return oauthBackendConfiguredCache;
+  }
+  if (typeof fetch !== 'function') {
+    return false;
+  }
+
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), options.timeoutMs ?? 5_000);
+  try {
+    const response = await fetch(resolveOAuthTokenEndpoint(), {
+      method: 'GET',
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      return false;
+    }
+    const data = (await response.json()) as { configured?: unknown };
+    const configured = data.configured === true;
+    oauthBackendConfiguredCache = configured;
+    return configured;
+  } catch {
+    return false;
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
+};
+
+export const exchangeCodeViaBackend = async (
+  code: string,
+  options?: { redirectUri?: string; persistToken?: boolean; nowMs?: number }
+): Promise<GoogleOAuthTokenState> => {
+  const clientId = getGoogleClientId();
+  if (!clientId) {
+    throw new Error('A conexão com o Google não está disponível neste ambiente.');
+  }
+
+  const response = await fetch(resolveOAuthTokenEndpoint(), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8'
+    },
+    body: JSON.stringify({
+      action: 'exchange',
+      code,
+      redirectUri: options?.redirectUri ?? 'postmessage',
+      clientId
+    })
+  });
+
+  let data: {
+    ok?: boolean;
+    access_token?: string;
+    expires_in?: number;
+    refresh_token?: string;
+    scope?: string;
+    error?: string;
+  } = {};
+  try {
+    data = (await response.json()) as typeof data;
+  } catch {
+    data = {};
+  }
+
+  if (!response.ok || data.ok === false) {
+    throw new Error(
+      data.error ||
+        `Não foi possível concluir o login com o Google (${response.status}). Tente novamente.`
+    );
+  }
+
+  if (!data.access_token) {
+    throw new Error('Não foi possível concluir a autenticação com o Google.');
+  }
+
+  if (!validateGrantedScope(data.scope)) {
+    throw new Error('A permissão para criar a planilha no Google Drive não foi concedida.');
+  }
+
+  const existing = getStoredOAuthToken();
+  const nowMs = options?.nowMs ?? Date.now();
+  const expiresInSec = typeof data.expires_in === 'number' ? data.expires_in : 3600;
+  const resolvedRefreshToken =
+    typeof data.refresh_token === 'string' && data.refresh_token.trim()
+      ? data.refresh_token.trim()
+      : existing?.refreshToken;
+
+  const tokenState: GoogleOAuthTokenState = {
+    accessToken: data.access_token,
+    expiresAtMs: nowMs + expiresInSec * 1000,
+    ...(resolvedRefreshToken ? { refreshToken: resolvedRefreshToken } : {}),
+    refreshViaBackend: true,
+    scope: GOOGLE_DRIVE_FILE_SCOPE,
+    ...(existing?.email ? { email: existing.email } : {})
+  };
+
+  if (options?.persistToken !== false) {
+    saveOAuthToken(tokenState);
+  }
+
+  return tokenState;
+};
+
 export const refreshAccessToken = async (
   refreshToken: string,
   nowMs = Date.now()
@@ -424,6 +601,72 @@ export const refreshAccessToken = async (
   const clientId = getGoogleClientId();
   if (!clientId) {
     throw new Error('A conexão com o Google não está disponível neste ambiente.');
+  }
+
+  const current = getStoredOAuthToken();
+  if (current?.refreshViaBackend) {
+    const response = await fetch(resolveOAuthTokenEndpoint(), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8'
+      },
+      body: JSON.stringify({
+        action: 'refresh',
+        refreshToken,
+        clientId
+      })
+    });
+
+    let data: {
+      ok?: boolean;
+      access_token?: string;
+      expires_in?: number;
+      refresh_token?: string;
+      scope?: string;
+      error?: string;
+      googleError?: string;
+    } = {};
+    try {
+      data = (await response.json()) as typeof data;
+    } catch {
+      data = {};
+    }
+
+    if (!response.ok || data.ok === false) {
+      if (
+        response.status === 400 ||
+        response.status === 401 ||
+        data.googleError === 'invalid_grant'
+      ) {
+        clearOAuthToken();
+        throw new Error('Sessão Google expirada. Conecte sua conta Google novamente.');
+      }
+      throw new Error(
+        data.error || 'Não foi possível renovar a conexão com sua conta Google.'
+      );
+    }
+
+    if (!data.access_token) {
+      throw new Error('Não foi possível renovar a conexão com sua conta Google.');
+    }
+
+    const expiresInSec = typeof data.expires_in === 'number' ? data.expires_in : 3600;
+    const nextRefreshToken =
+      typeof data.refresh_token === 'string' && data.refresh_token.trim()
+        ? data.refresh_token.trim()
+        : refreshToken;
+
+    const updated: GoogleOAuthTokenState = {
+      accessToken: data.access_token,
+      expiresAtMs: nowMs + expiresInSec * 1000,
+      refreshToken: nextRefreshToken,
+      refreshViaBackend: true,
+      scope: GOOGLE_DRIVE_FILE_SCOPE,
+      ...(current?.email ? { email: current.email } : {})
+    };
+
+    saveOAuthToken(updated);
+    return updated;
   }
 
   const response = await fetch(GOOGLE_OAUTH_TOKEN_URL, {
@@ -446,6 +689,7 @@ export const refreshAccessToken = async (
   const data = (await response.json()) as {
     access_token?: string;
     expires_in?: number;
+    refresh_token?: string;
     scope?: string;
   };
 
@@ -454,12 +698,15 @@ export const refreshAccessToken = async (
     throw new Error('Não foi possível renovar a conexão com sua conta Google.');
   }
 
-  const current = getStoredOAuthToken();
   const expiresInSec = typeof data.expires_in === 'number' ? data.expires_in : 3600;
+  const nextRefreshToken =
+    typeof data.refresh_token === 'string' && data.refresh_token.trim()
+      ? data.refresh_token.trim()
+      : refreshToken;
   const updated: GoogleOAuthTokenState = {
     accessToken: data.access_token,
     expiresAtMs: nowMs + expiresInSec * 1000,
-    refreshToken,
+    refreshToken: nextRefreshToken,
     scope: GOOGLE_DRIVE_FILE_SCOPE,
     email: current?.email
   };
@@ -474,7 +721,7 @@ export const loadGoogleIdentityScript = (timeoutMs = 10_000): Promise<void> => {
   }
 
   const win = window as GoogleAccountsWindow;
-  if (win.google?.accounts?.oauth2?.initTokenClient) {
+  if (win.google?.accounts?.oauth2?.initTokenClient || win.google?.accounts?.oauth2?.initCodeClient) {
     return Promise.resolve();
   }
 
@@ -485,7 +732,7 @@ export const loadGoogleIdentityScript = (timeoutMs = 10_000): Promise<void> => {
       `script[src="${GOOGLE_GIS_SCRIPT_URL}"]`
     );
     if (existing) {
-      if (win.google?.accounts?.oauth2?.initTokenClient) {
+      if (win.google?.accounts?.oauth2?.initTokenClient || win.google?.accounts?.oauth2?.initCodeClient) {
         resolve();
         return;
       }
@@ -599,6 +846,103 @@ export const requestAccessTokenViaGis = async (
   });
 };
 
+export const requestAccessTokenViaCodeClient = async (options?: {
+  prompt?: '' | 'consent' | 'select_account';
+  persistToken?: boolean;
+}): Promise<GoogleOAuthTokenState> => {
+  const clientId = getGoogleClientId();
+  if (!clientId) {
+    throw new Error('A conexão com o Google não está disponível neste ambiente.');
+  }
+
+  const win = (typeof window !== 'undefined' ? window : undefined) as
+    | GoogleAccountsWindow
+    | undefined;
+  if (!win?.google?.accounts?.oauth2?.initCodeClient) {
+    await loadGoogleIdentityScript();
+  }
+
+  const resolvedWin = window as GoogleAccountsWindow;
+  const oauth2 = resolvedWin.google?.accounts?.oauth2;
+  if (!oauth2?.initCodeClient) {
+    throw new Error('O login com o Google não está disponível neste navegador.');
+  }
+
+  const existing = getStoredOAuthToken();
+  const needsConsent = !existing?.refreshToken;
+  const resolvedPrompt =
+    options?.prompt !== undefined ? options.prompt : needsConsent ? 'consent' : undefined;
+
+  return new Promise<GoogleOAuthTokenState>((resolve, reject) => {
+    const client = oauth2.initCodeClient!({
+      client_id: clientId,
+      scope: GOOGLE_DRIVE_FILE_SCOPE,
+      ux_mode: 'popup',
+      redirect_uri: 'postmessage',
+      access_type: 'offline',
+      ...(resolvedPrompt ? { prompt: resolvedPrompt } : {}),
+      callback: (response: GisCodeResponse) => {
+        if (response.error) {
+          reject(
+            new Error(
+              response.error_description || `Autenticação Google cancelada (${response.error}).`
+            )
+          );
+          return;
+        }
+
+        if (!response.code) {
+          reject(new Error('Google não retornou código de autorização.'));
+          return;
+        }
+
+        if (!validateGrantedScope(response.scope)) {
+          reject(
+            new Error(
+              'A permissão para salvar a planilha no Google Drive é obrigatória para sincronizar.'
+            )
+          );
+          return;
+        }
+
+        void exchangeCodeViaBackend(response.code, {
+          redirectUri: 'postmessage',
+          persistToken: options?.persistToken
+        })
+          .then(resolve)
+          .catch((err: unknown) => {
+            reject(
+              err instanceof Error
+                ? err
+                : new Error('Não foi possível concluir a autenticação com o Google.')
+            );
+          });
+      },
+      error_callback: (err) => {
+        reject(new Error(err.message || 'Popup de login Google fechado ou bloqueado.'));
+      }
+    });
+
+    client.requestCode();
+  });
+};
+
+export const connectWebGoogleOAuth = async (options?: {
+  persistToken?: boolean;
+  preferSilent?: boolean;
+}): Promise<GoogleOAuthTokenState> => {
+  const backendConfigured = await isOAuthBackendConfigured();
+  if (backendConfigured) {
+    return requestAccessTokenViaCodeClient({
+      persistToken: options?.persistToken
+    });
+  }
+
+  return requestAccessTokenViaGis(options?.preferSilent ? '' : 'consent', {
+    persistToken: options?.persistToken
+  });
+};
+
 const clearPendingNativeOAuthWaiter = (error?: Error): void => {
   if (!pendingNativeOAuthWaiter) return;
   const active = pendingNativeOAuthWaiter;
@@ -662,7 +1006,9 @@ const openNativeBrowserAndWaitForCallback = async (
   return callbackPromise;
 };
 
-export const connectGoogleOAuth = async (): Promise<GoogleOAuthTokenState> => {
+export const connectGoogleOAuth = async (options?: {
+  preferSilent?: boolean;
+}): Promise<GoogleOAuthTokenState> => {
   if (isNativeCapacitor()) {
     if (!hasDedicatedAndroidClientId()) {
       const { bridgeUrl } = createNativeOAuthBridgeSession();
@@ -673,7 +1019,7 @@ export const connectGoogleOAuth = async (): Promise<GoogleOAuthTokenState> => {
     return openNativeBrowserAndWaitForCallback(authUrl);
   }
 
-  return requestAccessTokenViaGis('consent');
+  return connectWebGoogleOAuth(options);
 };
 
 const parseNativeBridgeFragment = (
@@ -753,9 +1099,13 @@ const parseNativeBridgeFragment = (
 
   const rawExpiresIn = Number(hashParams.get('expires_in'));
   const expiresInSec = Number.isFinite(rawExpiresIn) && rawExpiresIn > 0 ? rawExpiresIn : 3600;
+  const refreshToken = hashParams.get('refresh_token')?.trim() || undefined;
+  const refreshViaBackend = hashParams.get('refresh_via_backend') === '1';
   const tokenState: GoogleOAuthTokenState = {
     accessToken,
     expiresAtMs: nowMs + expiresInSec * 1000,
+    ...(refreshToken ? { refreshToken } : {}),
+    ...(refreshViaBackend ? { refreshViaBackend: true } : {}),
     scope: GOOGLE_DRIVE_FILE_SCOPE
   };
 
@@ -857,7 +1207,12 @@ export const getValidOAuthAccessToken = async (nowMs = Date.now()): Promise<stri
   }
 
   if (stored?.refreshToken) {
-    const refreshed = await refreshAccessToken(stored.refreshToken, nowMs);
+    if (!inFlightRefreshPromise) {
+      inFlightRefreshPromise = refreshAccessToken(stored.refreshToken, nowMs).finally(() => {
+        inFlightRefreshPromise = null;
+      });
+    }
+    const refreshed = await inFlightRefreshPromise;
     return refreshed.accessToken;
   }
 

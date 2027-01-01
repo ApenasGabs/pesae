@@ -3,7 +3,11 @@ import { SyncConfig, SyncProviderId, SyncStatus } from '../types';
 import { buildAppsScriptTemplate } from '../services/appsScriptTemplate';
 import {
   getStoredOAuthToken,
-  isGoogleOAuthConfigured
+  hasUsableOAuthSession,
+  isGoogleOAuthConfigured,
+  isNativeCapacitor,
+  isOAuthBackendConfigured,
+  loadGoogleIdentityScript
 } from '../services/googleOAuth';
 import {
   fetchSheetsWorkerInfo,
@@ -165,12 +169,13 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
 
   const initialConfig = useMemo(() => sheetsSyncService.getConfig(), []);
   const initialStoredToken = useMemo(() => getStoredOAuthToken(), []);
+  const initialSessionValid = hasUsableOAuthSession(initialStoredToken);
   const initialProvider: SyncProviderId = resolveEffectiveProvider(initialConfig.provider);
   const initialHasTarget =
     initialProvider === 'service_account'
       ? Boolean(initialConfig.spreadsheetUrl || initialConfig.spreadsheetId)
       : initialProvider === 'google_oauth'
-        ? Boolean(initialStoredToken && initialConfig.spreadsheetId)
+        ? Boolean(initialConfig.enabled && initialConfig.spreadsheetId)
         : Boolean(initialConfig.webAppUrl);
 
   const [provider, setProvider] = useState<SyncProviderId>(initialProvider);
@@ -198,7 +203,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
   const [isTesting, setIsTesting] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isConnectingOAuth, setIsConnectingOAuth] = useState(false);
-  const [oauthConnected, setOauthConnected] = useState(Boolean(initialStoredToken));
+  const [oauthConnected, setOauthConnected] = useState(initialSessionValid);
   const [oauthSpreadsheetId, setOauthSpreadsheetId] = useState(
     initialProvider === 'google_oauth' ? (initialConfig.spreadsheetId ?? '') : ''
   );
@@ -218,7 +223,8 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
     setWebAppUrl(current.webAppUrl);
     setSecretToken(current.secretToken ?? '');
     const storedToken = getStoredOAuthToken();
-    setOauthConnected(Boolean(storedToken));
+    const sessionValid = hasUsableOAuthSession(storedToken);
+    setOauthConnected(sessionValid);
     setOauthSpreadsheetId(current.provider === 'google_oauth' ? (current.spreadsheetId ?? '') : '');
     setOauthSpreadsheetUrl(current.provider === 'google_oauth' ? (current.spreadsheetUrl ?? '') : '');
 
@@ -226,13 +232,18 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
       resolvedProvider === 'service_account'
         ? Boolean(current.spreadsheetUrl || current.spreadsheetId)
         : resolvedProvider === 'google_oauth'
-          ? Boolean(storedToken && current.spreadsheetId)
+          ? Boolean(current.enabled && current.spreadsheetId)
           : Boolean(current.webAppUrl);
     setEnabled(hasConfiguredTarget ? current.enabled : true);
     setAutoSync(current.autoSync);
     setShowAdvancedSetup(!hasConfiguredTarget);
     setConfirmDisconnect(false);
     setFeedback(null);
+
+    if (isGoogleOAuthConfigured() && !isNativeCapacitor()) {
+      void isOAuthBackendConfigured().catch(() => false);
+      void loadGoogleIdentityScript().catch(() => undefined);
+    }
 
     let active = true;
     void fetchSheetsWorkerInfo().then((info) => {
@@ -254,13 +265,16 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
     if (!isOpen || isConnectingOAuth) return;
     const current = sheetsSyncService.getConfig();
     const storedToken = getStoredOAuthToken();
-    if (storedToken && current.provider === 'google_oauth' && current.spreadsheetId) {
+    const sessionValid = hasUsableOAuthSession(storedToken);
+    if (current.provider === 'google_oauth' && current.spreadsheetId) {
       setProvider('google_oauth');
-      setOauthConnected(true);
+      setOauthConnected(sessionValid);
       setOauthSpreadsheetId(current.spreadsheetId);
       setOauthSpreadsheetUrl(current.spreadsheetUrl ?? '');
       setEnabled(current.enabled);
-      setShowAdvancedSetup(false);
+      if (current.enabled) {
+        setShowAdvancedSetup(false);
+      }
     }
   }, [isOpen, isConnectingOAuth, status.kind, status.lastSyncAt]);
 
@@ -310,7 +324,8 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
     setIsConnectingOAuth(true);
     setFeedback(null);
     try {
-      const provisioned = await sheetsSyncService.connectGoogleOAuth();
+      const preferSilent = provider === 'google_oauth' && enabled && Boolean(oauthSpreadsheetId) && !oauthConnected;
+      const provisioned = await sheetsSyncService.connectGoogleOAuth({ preferSilent });
       setProvider('google_oauth');
       setOauthConnected(true);
       setOauthSpreadsheetId(provisioned.spreadsheetId);
@@ -327,6 +342,8 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
           `${syncRes.pulledMeasurements} medição(ões) importada(s), ${syncRes.pushedMeasurements} enviada(s).`
       });
     } catch (err: unknown) {
+      setOauthConnected(hasUsableOAuthSession(getStoredOAuthToken()));
+      onSyncDataChanged();
       setFeedback({
         kind: 'error',
         message: err instanceof Error ? err.message : 'Falha ao conectar com sua conta Google.'
@@ -449,6 +466,54 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
   };
 
   const handleSyncNow = async () => {
+    if (provider === 'google_oauth') {
+      if (!oauthSpreadsheetId && !oauthConnected) {
+        setFeedback({
+          kind: 'error',
+          message: activeValidationError || 'Conecte sua conta Google antes de sincronizar.'
+        });
+        return;
+      }
+
+      setIsSyncing(true);
+      setFeedback(null);
+      try {
+        if (hasUsableOAuthSession(getStoredOAuthToken())) {
+          sheetsSyncService.saveConfig(buildDraftConfig({ enabled: true }));
+        }
+        const { result: res, reconnected } = await sheetsSyncService.syncNowOrReconnect({
+          preferSilent: true
+        });
+        if (reconnected) {
+          setProvider('google_oauth');
+          setOauthConnected(true);
+          setOauthSpreadsheetId(reconnected.spreadsheetId);
+          setOauthSpreadsheetUrl(reconnected.spreadsheetUrl);
+          setEnabled(true);
+          setShowAdvancedSetup(false);
+        }
+
+        onSyncDataChanged();
+        setFeedback({
+          kind: 'success',
+          message:
+            `Sincronizado! ${res.pushedMeasurements} medição(ões) enviada(s), ` +
+            (res.deletedMeasurements > 0 ? `${res.deletedMeasurements} removida(s), ` : '') +
+            `${res.pulledMeasurements} importada(s), ${res.skippedDuplicates} duplicada(s) ignorada(s).`
+        });
+      } catch (err: unknown) {
+        setOauthConnected(hasUsableOAuthSession(getStoredOAuthToken()));
+        onSyncDataChanged();
+        setFeedback({
+          kind: 'error',
+          message: err instanceof Error ? err.message : 'Erro durante a sincronização.'
+        });
+      } finally {
+        setIsSyncing(false);
+      }
+      return;
+    }
+
     const saved = handleSaveConfig();
     if (!saved || !saved.enabled) return;
 
@@ -494,17 +559,24 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
   const resolvedTemplateHref = templateUrl || 'https://sheets.new';
   const activeSpreadsheetUrl =
     provider === 'google_oauth' ? oauthSpreadsheetUrl : (sheetCheck.normalizedUrl ?? spreadsheetUrl);
-  const isConnected = activeConfigValid && enabled && status.kind !== 'unconfigured';
+  const isOAuthSessionExpired =
+    provider === 'google_oauth' && enabled && Boolean(oauthSpreadsheetId) && !oauthConnected;
+  const isConnected =
+    activeConfigValid && enabled && !isOAuthSessionExpired && status.kind !== 'unconfigured';
+  const hasLinkedSpreadsheet = isConnected || isOAuthSessionExpired;
+  const canTriggerSyncNow = activeConfigValid || isOAuthSessionExpired;
 
-  const connectionTitle = isConnected
-    ? 'Conectado'
-    : status.kind === 'error'
-      ? 'Erro de conexão'
-      : status.kind === 'pending'
-        ? 'Sincronização pendente'
-        : 'Não conectado';
+  const connectionTitle = isOAuthSessionExpired
+    ? 'Sessão expirada'
+    : isConnected
+      ? 'Conectado'
+      : status.kind === 'error'
+        ? 'Erro de conexão'
+        : status.kind === 'pending'
+          ? 'Sincronização pendente'
+          : 'Não conectado';
 
-  const connectionSubtitle = isConnected
+  const connectionSubtitle = hasLinkedSpreadsheet
     ? userName
       ? `Planilha "Pesaê — ${userName}"`
       : 'Planilha "Pesaê - Histórico"'
@@ -557,8 +629,13 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
             </div>
           </div>
 
-          <div className="space-y-1">
-            {status.kind === 'synced' ? (
+          <div className="space-y-2">
+            {isOAuthSessionExpired ? (
+              <p className="text-sm font-medium text-warning break-words">
+                {status.lastError ||
+                  'Sua sessão Google expirou. Reconecte sua conta para sincronizar.'}
+              </p>
+            ) : status.kind === 'synced' ? (
               <p className="text-sm font-medium text-success">
                 Sincronizado {formatLastSync(status.lastSyncAt)}{linesSuffix}
               </p>
@@ -577,6 +654,25 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
               </p>
             )}
 
+            {isOAuthSessionExpired && (
+              <div>
+                <button
+                  type="button"
+                  onClick={handleConnectOAuth}
+                  disabled={isConnectingOAuth || isTesting || isSyncing || !oauthClientConfigured}
+                  data-testid="sheets-reconnect-button"
+                  className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-brand-tint text-brand dark:text-text-primary border border-brand/30 hover:opacity-90 disabled:opacity-50 text-sm font-semibold rounded-xl transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  {isConnectingOAuth ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <KeyRound className="w-4 h-4" />
+                  )}
+                  {isConnectingOAuth ? 'Reconectando...' : 'Reconectar conta Google'}
+                </button>
+              </div>
+            )}
+
             {activeSpreadsheetUrl && (
               <a
                 href={activeSpreadsheetUrl}
@@ -592,18 +688,18 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
         </section>
 
         {/* CTA principal */}
-        {activeConfigValid ? (
+        {canTriggerSyncNow ? (
           <button
             type="button"
             onClick={handleSyncNow}
-            disabled={isTesting || isSyncing}
+            disabled={isTesting || isSyncing || isConnectingOAuth}
             data-testid="sheets-sync-now-button"
             className="w-full min-h-[52px] px-4 py-3 rounded-xl bg-brand text-on-brand text-base font-semibold flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-50 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
-            {isSyncing ? (
+            {isSyncing || isConnectingOAuth ? (
               <>
                 <Loader2 className="w-5 h-5 animate-spin" />
-                Sincronizando...
+                {isConnectingOAuth ? 'Reconectando...' : 'Sincronizando...'}
               </>
             ) : (
               <>
@@ -661,7 +757,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
         </section>
 
         {/* Desconectar conta Google (com confirmação) */}
-        {(oauthConnected || activeConfigValid) && (
+        {(oauthConnected || activeConfigValid || isOAuthSessionExpired) && (
           <section className="pt-1">
             {!confirmDisconnect ? (
               <button
@@ -702,7 +798,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
 
         {/* Configuração do método de conexão (colapsável quando já conectado) */}
         <section className="space-y-4 pt-2">
-          {activeConfigValid && (
+          {(activeConfigValid || isOAuthSessionExpired) && (
             <button
               type="button"
               onClick={() => setShowAdvancedSetup((prev) => !prev)}

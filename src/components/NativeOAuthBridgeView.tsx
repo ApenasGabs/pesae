@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, FileSpreadsheet, Loader2, ShieldCheck, AlertCircle } from 'lucide-react';
 import {
   buildNativeOAuthCallbackUrl,
+  connectWebGoogleOAuth,
   getNativeOAuthBridgeRequestParams,
   GoogleOAuthTokenState,
   isGoogleOAuthConfigured,
-  loadGoogleIdentityScript,
-  requestAccessTokenViaGis
+  isOAuthBackendConfigured,
+  loadGoogleIdentityScript
 } from '../services/googleOAuth';
 
 export interface NativeOAuthBridgeViewProps {
@@ -65,6 +66,7 @@ export const NativeOAuthBridgeView: React.FC<NativeOAuthBridgeViewProps> = ({
 
   useEffect(() => {
     if (!hasValidRequest) return;
+    void isOAuthBackendConfigured().catch(() => false);
     void loadGoogleIdentityScript().catch(() => undefined);
   }, [hasValidRequest]);
 
@@ -84,7 +86,7 @@ export const NativeOAuthBridgeView: React.FC<NativeOAuthBridgeViewProps> = ({
     setUiState({ kind: 'authenticating' });
     const requestPromise = onRequestToken
       ? onRequestToken()
-      : requestAccessTokenViaGis('consent', { persistToken: false });
+      : connectWebGoogleOAuth({ persistToken: false });
 
     void requestPromise
       .then((tokenState) => {
@@ -96,6 +98,8 @@ export const NativeOAuthBridgeView: React.FC<NativeOAuthBridgeViewProps> = ({
           state,
           accessToken: tokenState.accessToken,
           expiresIn: expiresInSec,
+          refreshToken: tokenState.refreshToken,
+          refreshViaBackend: tokenState.refreshViaBackend,
           scope: tokenState.scope
         });
         setUiState({ kind: 'success', callbackUrl });

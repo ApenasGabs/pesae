@@ -240,6 +240,30 @@ describe('OAuthSheetsProvider', () => {
     });
   });
 
+  it('considera isConfigured false quando token está expirado sem refreshToken, e true quando há refreshToken', () => {
+    const provider = new OAuthSheetsProvider();
+    const configured: SyncConfig = {
+      ...baseConfig,
+      spreadsheetId: 'sheet-abc-123456789012',
+      spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet-abc-123456789012/edit'
+    };
+
+    saveOAuthToken({
+      accessToken: 'expired-no-refresh',
+      expiresAtMs: Date.now() - 10_000,
+      scope: GOOGLE_DRIVE_FILE_SCOPE
+    });
+    expect(provider.isConfigured(configured)).toBe(false);
+
+    saveOAuthToken({
+      accessToken: 'expired-with-refresh',
+      expiresAtMs: Date.now() - 10_000,
+      refreshToken: '1//durable-refresh',
+      scope: GOOGLE_DRIVE_FILE_SCOPE
+    });
+    expect(provider.isConfigured(configured)).toBe(true);
+  });
+
   it('remove linhas na aba Medicoes via batchUpdate deleteDimension em ordem decrescente', async () => {
     const captured: {
       deleteBatchPayload: {

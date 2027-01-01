@@ -1,5 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
+  GOOGLE_DRIVE_FILE_SCOPE,
+  GOOGLE_OAUTH_STORAGE_KEYS,
+  resetOAuthBackendCacheForTests,
+  saveOAuthToken
+} from '../googleOAuth';
+import {
   APPS_SCRIPT_TEMPLATE_VERSION,
   HABITOS_SHEET_HEADERS,
   MEDICOES_SHEET_HEADERS,
@@ -166,10 +172,13 @@ describe('SheetsSyncService', () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    delete (globalThis as { window?: unknown }).window;
+    resetOAuthBackendCacheForTests();
     Object.defineProperty(globalThis, 'navigator', {
       value: originalNavigator,
       configurable: true
     });
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -913,5 +922,148 @@ describe('ServiceAccountSyncProvider & multi-provider routing', () => {
     const res = await service.flushQueue({ force: true });
     expect(res.deletedMeasurements).toBe(1);
     expect(service.getQueue()).toHaveLength(0);
+  });
+
+  it('reporta status error quando google_oauth possui planilha vinculada mas a sessão expirou', () => {
+    const service = new SheetsSyncService();
+    service.saveConfig({
+      provider: 'google_oauth',
+      enabled: true,
+      webAppUrl: '',
+      spreadsheetId: 'sheet-id-12345678901234567890',
+      spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet-id-12345678901234567890/edit',
+      autoSync: true,
+      lastSyncAt: '2026-12-10T08:00:00.000Z'
+    });
+
+    // Token GIS expirado sem refreshToken
+    saveOAuthToken({
+      accessToken: 'expired-gis-token',
+      expiresAtMs: Date.now() - 60_000,
+      scope: GOOGLE_DRIVE_FILE_SCOPE
+    });
+
+    const status = service.getStatus();
+    expect(status.kind).toBe('error');
+    expect(status.lastError).toContain('Sessão Google expirada');
+  });
+
+  it('syncNowOrReconnect reconecta diretamente preservando a planilha quando sessão expirou ou ocorre 401 e conclui o sync', async () => {
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'test-client.apps.googleusercontent.com');
+    const sheetId = 'sheet-preserved-123456789012';
+    const sheetUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/edit`;
+
+    let authCallCount = 0;
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        location: { origin: 'https://pesae.apenasgabs.dev', pathname: '/' },
+        google: {
+          accounts: {
+            oauth2: {
+              initTokenClient: (cfg: { callback: (r: { access_token: string; expires_in: number; scope: string }) => void }) => ({
+                requestAccessToken: () => {
+                  authCallCount++;
+                  cfg.callback({
+                    access_token: `reconnected-token-${authCallCount}`,
+                    expires_in: 3600,
+                    scope: GOOGLE_DRIVE_FILE_SCOPE
+                  });
+                }
+              })
+            }
+          }
+        }
+      },
+      configurable: true
+    });
+
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, configured: false }), { status: 200 })
+    ) as unknown as typeof fetch;
+
+    const service = new SheetsSyncService();
+    service.saveConfig({
+      provider: 'google_oauth',
+      enabled: true,
+      webAppUrl: '',
+      spreadsheetId: sheetId,
+      spreadsheetUrl: sheetUrl,
+      autoSync: true
+    });
+
+    // Cenário 1: token já expirado localmente (sem refreshToken)
+    saveOAuthToken({
+      accessToken: 'expired-gis',
+      expiresAtMs: Date.now() - 10_000,
+      scope: GOOGLE_DRIVE_FILE_SCOPE
+    });
+
+    const ensureSpreadsheetSpy = vi
+      .spyOn(
+        (service as unknown as { oauthProvider: { ensureSpreadsheet: (...args: unknown[]) => Promise<unknown> } })
+          .oauthProvider,
+        'ensureSpreadsheet'
+      )
+      .mockResolvedValue({
+        spreadsheetId: sheetId,
+        spreadsheetUrl: sheetUrl,
+        spreadsheetTitle: 'Pesaê - Histórico',
+        sheetNames: ['Medicoes', 'Perfil', 'Habitos'],
+        created: false
+      });
+
+    const syncNowSpy = vi
+      .spyOn(service, 'syncNow')
+      .mockResolvedValueOnce({
+        pushedMeasurements: 1,
+        pushedProfiles: 0,
+        deletedMeasurements: 0,
+        pulledMeasurements: 2,
+        pulledProfiles: 0,
+        skippedDuplicates: 0,
+        remainingQueue: 0,
+        syncedAt: '2026-12-15T10:00:00.000Z'
+      });
+
+    const firstOut = await service.syncNowOrReconnect({ preferSilent: true });
+    expect(authCallCount).toBe(1);
+    expect(ensureSpreadsheetSpy).toHaveBeenCalledTimes(1);
+    expect(syncNowSpy).toHaveBeenCalledWith({ force: true });
+    expect(firstOut.reconnected?.spreadsheetId).toBe(sheetId);
+    expect(firstOut.result.pulledMeasurements).toBe(2);
+    expect(service.getConfig().spreadsheetId).toBe(sheetId);
+    expect(service.getConfig().spreadsheetUrl).toBe(sheetUrl);
+
+    // Cenário 2: token parecia válido localmente, mas syncNow falha com 401/expirado no meio do sync
+    localStorage.setItem(
+      GOOGLE_OAUTH_STORAGE_KEYS.TOKEN,
+      JSON.stringify({
+        accessToken: 'revoked-token',
+        expiresAtMs: Date.now() + 3600_000,
+        scope: GOOGLE_DRIVE_FILE_SCOPE
+      })
+    );
+
+    syncNowSpy
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Sua conexão com o Google expirou. Reconecte sua conta Google.'), {
+          status: 401
+        })
+      )
+      .mockResolvedValueOnce({
+        pushedMeasurements: 0,
+        pushedProfiles: 0,
+        deletedMeasurements: 0,
+        pulledMeasurements: 1,
+        pulledProfiles: 0,
+        skippedDuplicates: 0,
+        remainingQueue: 0,
+        syncedAt: '2026-12-15T10:05:00.000Z'
+      });
+
+    const secondOut = await service.syncNowOrReconnect({ preferSilent: true });
+    expect(authCallCount).toBe(2);
+    expect(secondOut.reconnected?.spreadsheetId).toBe(sheetId);
+    expect(secondOut.result.pulledMeasurements).toBe(1);
   });
 });

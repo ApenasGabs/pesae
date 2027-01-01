@@ -70,9 +70,12 @@ import {
   getStoredOAuthToken,
   getValidOAuthAccessToken,
   handleOAuthCallbackUrl,
+  hasUsableOAuthSession,
   isNativeOAuthBridgeRequest,
   isNativeOAuthCallbackUrl,
+  isOAuthSessionExpiredError,
   isOAuthTokenValid,
+  resetOAuthBackendCacheForTests,
   resolveNativeOAuthAppUrl,
   saveOAuthToken,
   shouldUseNativeWebOAuthBridge,
@@ -117,6 +120,7 @@ describe('googleOAuth', () => {
     browserCloseMock.mockClear();
     browserAddListenerMock.mockClear();
     resetBrowserListeners();
+    resetOAuthBackendCacheForTests();
     vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'test-client-id.apps.googleusercontent.com');
     vi.stubEnv('VITE_GOOGLE_ANDROID_CLIENT_ID', '');
     vi.stubEnv('VITE_NATIVE_OAUTH_BRIDGE_ORIGIN', '');
@@ -124,6 +128,8 @@ describe('googleOAuth', () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    delete (globalThis as { window?: unknown }).window;
+    resetOAuthBackendCacheForTests();
     vi.useRealTimers();
     vi.unstubAllEnvs();
   });
@@ -371,5 +377,247 @@ describe('googleOAuth', () => {
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe('Conexão com o Google cancelada.');
     expect(storage.getItem(GOOGLE_OAUTH_STORAGE_KEYS.NATIVE_BRIDGE_STATE)).toBeNull();
+  });
+
+  it('usa GIS Code Client + /api/oauth-token quando backend está configurado, persistindo refreshToken e omitindo prompt=consent se já houver refreshToken', async () => {
+    const codeClientConfigs: Array<Record<string, unknown>> = [];
+    const initCodeClientMock = vi.fn((config: Record<string, unknown>) => {
+      codeClientConfigs.push(config);
+      return {
+        requestCode: () => {
+          const cb = config.callback as (res: { code: string; scope: string }) => void;
+          cb({ code: 'gis-code-123', scope: GOOGLE_DRIVE_FILE_SCOPE });
+        }
+      };
+    });
+
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        location: { origin: 'https://pesae.apenasgabs.dev', pathname: '/' },
+        google: {
+          accounts: {
+            oauth2: {
+              initCodeClient: initCodeClientMock,
+              initTokenClient: vi.fn()
+            }
+          }
+        }
+      },
+      configurable: true
+    });
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/oauth-token' && (!init?.method || init.method === 'GET')) {
+        return new Response(JSON.stringify({ ok: true, configured: true }), { status: 200 });
+      }
+      if (url === '/api/oauth-token' && init?.method === 'POST') {
+        const payload = JSON.parse(String(init.body)) as { action: string; code?: string };
+        if (payload.action === 'exchange') {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              access_token: 'code-flow-access-1',
+              expires_in: 3600,
+              refresh_token: '1//durable-refresh-1',
+              scope: GOOGLE_DRIVE_FILE_SCOPE
+            }),
+            { status: 200 }
+          );
+        }
+      }
+      return new Response('{}', { status: 404 });
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const firstToken = await connectGoogleOAuth();
+    expect(firstToken.accessToken).toBe('code-flow-access-1');
+    expect(firstToken.refreshToken).toBe('1//durable-refresh-1');
+    expect(firstToken.refreshViaBackend).toBe(true);
+    expect(codeClientConfigs[0].ux_mode).toBe('popup');
+    expect(codeClientConfigs[0].redirect_uri).toBe('postmessage');
+    expect(codeClientConfigs[0].access_type).toBe('offline');
+    expect(codeClientConfigs[0].prompt).toBe('consent');
+
+    // Segunda conexão quando já existe refreshToken não força prompt=consent e preserva refreshToken
+    fetchMock.mockImplementationOnce(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/oauth-token' && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            access_token: 'code-flow-access-2',
+            expires_in: 3600,
+            scope: GOOGLE_DRIVE_FILE_SCOPE
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const secondToken = await connectGoogleOAuth();
+    expect(secondToken.accessToken).toBe('code-flow-access-2');
+    expect(secondToken.refreshToken).toBe('1//durable-refresh-1');
+    expect(codeClientConfigs[1].prompt).toBeUndefined();
+  });
+
+  it('faz fallback transparente para GIS Token Model quando /api/oauth-token não está configurado', async () => {
+    const requestedPrompts: Array<string | undefined> = [];
+    const initTokenClientMock = vi.fn((config: Record<string, unknown>) => ({
+      requestAccessToken: (override?: { prompt?: string }) => {
+        requestedPrompts.push(override?.prompt);
+        const cb = config.callback as (res: {
+          access_token: string;
+          expires_in: number;
+          scope: string;
+        }) => void;
+        cb({
+          access_token: 'gis-fallback-token',
+          expires_in: 3600,
+          scope: GOOGLE_DRIVE_FILE_SCOPE
+        });
+      }
+    }));
+
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        location: { origin: 'https://pesae.apenasgabs.dev', pathname: '/' },
+        google: {
+          accounts: {
+            oauth2: {
+              initTokenClient: initTokenClientMock
+            }
+          }
+        }
+      },
+      configurable: true
+    });
+
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, configured: false }), { status: 200 })
+    ) as unknown as typeof fetch;
+
+    const token = await connectGoogleOAuth({ preferSilent: true });
+    expect(token.accessToken).toBe('gis-fallback-token');
+    expect(token.refreshToken).toBeUndefined();
+    expect(requestedPrompts).toEqual(['']);
+  });
+
+  it('renova access_token via /api/oauth-token quando refreshViaBackend=true, deduplica chamadas e trata invalid_grant', async () => {
+    saveOAuthToken({
+      accessToken: 'expired-web-token',
+      expiresAtMs: 1_000,
+      refreshToken: '1//web-refresh-token',
+      refreshViaBackend: true,
+      scope: GOOGLE_DRIVE_FILE_SCOPE
+    });
+
+    expect(hasUsableOAuthSession(getStoredOAuthToken(), 10_000)).toBe(true);
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe('/api/oauth-token');
+      const body = JSON.parse(String(init?.body)) as { action: string; refreshToken: string };
+      expect(body.action).toBe('refresh');
+      expect(body.refreshToken).toBe('1//web-refresh-token');
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          access_token: 'fresh-backend-token',
+          expires_in: 3600,
+          scope: GOOGLE_DRIVE_FILE_SCOPE
+        }),
+        { status: 200 }
+      );
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    // Chamadas concorrentes devem disparar apenas 1 requisição de refresh
+    const [t1, t2] = await Promise.all([
+      getValidOAuthAccessToken(10_000),
+      getValidOAuthAccessToken(10_000)
+    ]);
+    expect(t1).toBe('fresh-backend-token');
+    expect(t2).toBe('fresh-backend-token');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(getStoredOAuthToken()?.refreshToken).toBe('1//web-refresh-token');
+    expect(getStoredOAuthToken()?.refreshViaBackend).toBe(true);
+
+    // Erro transiente (503) NÃO apaga refreshToken local
+    saveOAuthToken({
+      accessToken: 'expired-web-token-2',
+      expiresAtMs: 1_000,
+      refreshToken: '1//web-refresh-token',
+      refreshViaBackend: true,
+      scope: GOOGLE_DRIVE_FILE_SCOPE
+    });
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: false, error: 'Temporariamente indisponível' }), {
+        status: 503
+      })
+    );
+    await expect(getValidOAuthAccessToken(10_000)).rejects.toThrow(/indisponível/);
+    expect(getStoredOAuthToken()?.refreshToken).toBe('1//web-refresh-token');
+
+    // invalid_grant (401) limpa token local
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          ok: false,
+          error: 'Sessão Google revogada ou expirada. Reconecte sua conta Google.',
+          googleError: 'invalid_grant'
+        }),
+        { status: 401 }
+      )
+    );
+    await expect(getValidOAuthAccessToken(10_000)).rejects.toThrow(/Sessão Google expirada/);
+    expect(getStoredOAuthToken()).toBeNull();
+  });
+
+  it('hasUsableOAuthSession e isOAuthSessionExpiredError classificam sessão corretamente', () => {
+    expect(hasUsableOAuthSession(null)).toBe(false);
+    expect(
+      hasUsableOAuthSession(
+        {
+          accessToken: 'expired',
+          expiresAtMs: 1_000,
+          scope: GOOGLE_DRIVE_FILE_SCOPE
+        },
+        10_000
+      )
+    ).toBe(false);
+    expect(
+      hasUsableOAuthSession(
+        {
+          accessToken: 'expired',
+          expiresAtMs: 1_000,
+          refreshToken: '1//refresh',
+          scope: GOOGLE_DRIVE_FILE_SCOPE
+        },
+        10_000
+      )
+    ).toBe(true);
+
+    expect(isOAuthSessionExpiredError(new Error('Sua conexão com o Google expirou.'))).toBe(true);
+    expect(isOAuthSessionExpiredError(Object.assign(new Error('Unauthorized'), { status: 401 }))).toBe(
+      true
+    );
+    expect(isOAuthSessionExpiredError(new Error('Network down'))).toBe(false);
+  });
+
+  it('preserva refresh_token e refresh_via_backend no fragmento da ponte nativa quando presentes', async () => {
+    const { state } = createNativeOAuthBridgeSession(1_000_000);
+    const callbackUrl = buildNativeOAuthCallbackUrl({
+      state,
+      accessToken: 'native-access-with-refresh',
+      expiresIn: 3600,
+      refreshToken: '1//native-bridge-refresh',
+      refreshViaBackend: true,
+      scope: GOOGLE_DRIVE_FILE_SCOPE
+    });
+
+    const token = await handleOAuthCallbackUrl(callbackUrl, 1_001_000);
+    expect(token?.refreshToken).toBe('1//native-bridge-refresh');
+    expect(token?.refreshViaBackend).toBe(true);
+    expect(getStoredOAuthToken()?.refreshToken).toBe('1//native-bridge-refresh');
   });
 });

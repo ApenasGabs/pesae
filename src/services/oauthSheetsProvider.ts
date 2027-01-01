@@ -16,7 +16,8 @@ import {
 import {
   clearOAuthToken,
   getStoredOAuthToken,
-  getValidOAuthAccessToken
+  getValidOAuthAccessToken,
+  hasUsableOAuthSession
 } from './googleOAuth';
 
 export const LEGACY_SMARTSCALE_SPREADSHEET_TITLE = 'SmartScale - Histórico';
@@ -84,9 +85,11 @@ const googleApiFetch = async <T>(
     if (!response.ok) {
       if (response.status === 401) {
         clearOAuthToken();
-        throw new Error(
+        const err = new Error(
           'Sua conexão com o Google expirou. Reconecte sua conta Google.'
         );
+        (err as Error & { status?: number }).status = 401;
+        throw err;
       }
       if (response.status === 403) {
         throw new Error(
@@ -430,7 +433,7 @@ export class OAuthSheetsProvider implements SyncProvider {
       config.enabled &&
         config.provider === 'google_oauth' &&
         config.spreadsheetId?.trim() &&
-        getStoredOAuthToken()
+        hasUsableOAuthSession(getStoredOAuthToken())
     );
   }
 
