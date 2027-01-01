@@ -29,8 +29,11 @@ import {
   GoogleOAuthTokenState,
   connectGoogleOAuth as startGoogleOAuth,
   disconnectGoogleOAuth as revokeGoogleOAuth,
+  getStoredOAuthToken,
   handleOAuthCallbackUrl,
+  hasUsableOAuthSession,
   isGoogleOAuthConfigured,
+  isOAuthSessionExpiredError,
   resolveNativeOAuthAppUrl
 } from './googleOAuth';
 import { OAuthSheetsProvider, ProvisionedSpreadsheet } from './oauthSheetsProvider';
@@ -670,9 +673,43 @@ export class SheetsSyncService {
     return provisioned;
   }
 
-  async connectGoogleOAuth(): Promise<ProvisionedSpreadsheet> {
-    const tokenState = await startGoogleOAuth();
+  async connectGoogleOAuth(options?: {
+    preferSilent?: boolean;
+  }): Promise<ProvisionedSpreadsheet> {
+    const tokenState = await startGoogleOAuth(options);
     return this.provisionOAuthSpreadsheet(tokenState);
+  }
+
+  /**
+   * Executa sincronização imediata; para Google OAuth, se a sessão estiver expirada
+   * (ou falhar com 401/sessão expirada), reconecta diretamente preservando a planilha
+   * configurada e conclui a sincronização em seguida.
+   */
+  async syncNowOrReconnect(options?: {
+    preferSilent?: boolean;
+  }): Promise<{ result: SyncRunResult; reconnected?: ProvisionedSpreadsheet }> {
+    const config = this.getConfig();
+    if (config.provider === 'google_oauth' && !hasUsableOAuthSession(getStoredOAuthToken())) {
+      const reconnected = await this.connectGoogleOAuth({
+        preferSilent: options?.preferSilent ?? true
+      });
+      const result = await this.syncNow({ force: true });
+      return { result, reconnected };
+    }
+
+    try {
+      const result = await this.syncNow({ force: true });
+      return { result };
+    } catch (err: unknown) {
+      if (this.getConfig().provider === 'google_oauth' && isOAuthSessionExpiredError(err)) {
+        const reconnected = await this.connectGoogleOAuth({
+          preferSilent: options?.preferSilent ?? true
+        });
+        const result = await this.syncNow({ force: true });
+        return { result, reconnected };
+      }
+      throw err;
+    }
   }
 
   async disconnectGoogleOAuth(): Promise<void> {
@@ -816,6 +853,19 @@ export class SheetsSyncService {
 
     const provider = this.getProvider(config);
     if (!provider.isConfigured(config)) {
+      if (
+        config.enabled &&
+        config.provider === 'google_oauth' &&
+        config.spreadsheetId?.trim()
+      ) {
+        return {
+          kind: 'error',
+          pendingCount: queue.length,
+          lastSyncAt: config.lastSyncAt,
+          lastError:
+            config.lastError || 'Sessão Google expirada. Reconecte sua conta Google.'
+        };
+      }
       return {
         kind: 'unconfigured',
         pendingCount: queue.length,

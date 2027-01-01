@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SheetsSyncModal } from '../SheetsSyncModal';
+import { GOOGLE_DRIVE_FILE_SCOPE, saveOAuthToken } from '../../services/googleOAuth';
 import { SyncStatus } from '../../types';
 
 describe('SheetsSyncModal', () => {
@@ -131,5 +132,102 @@ describe('SheetsSyncModal', () => {
     expect(html).toContain('Incluir as 22 métricas');
     expect(html).toContain('Incluir pesagens dos pets');
     expect(html).toContain('Desconectar conta Google');
+  });
+
+  it('exibe "Sessão expirada" e CTA direto "Reconectar conta Google" quando sessão OAuth expirou sem refreshToken', () => {
+    vi.stubEnv('DEV', false);
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', '123456-test.apps.googleusercontent.com');
+    const spreadsheetId = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms';
+    const spreadsheetUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
+
+    localStorage.setItem(
+      'smart_scale_sync_config',
+      JSON.stringify({
+        provider: 'google_oauth',
+        enabled: true,
+        spreadsheetId,
+        spreadsheetUrl,
+        webAppUrl: '',
+        autoSync: true
+      })
+    );
+    saveOAuthToken({
+      accessToken: 'expired-gis-token',
+      expiresAtMs: Date.now() - 60_000,
+      scope: GOOGLE_DRIVE_FILE_SCOPE
+    });
+
+    // Mesmo que o status vindo do controller ainda esteja como 'synced', o modal nunca deve dizer "Conectado"
+    const staleStatus: SyncStatus = {
+      kind: 'synced',
+      pendingCount: 0,
+      lastSyncAt: new Date().toISOString()
+    };
+
+    const html = renderToStaticMarkup(
+      <SheetsSyncModal
+        isOpen={true}
+        status={staleStatus}
+        userName="Marina"
+        onClose={() => {}}
+        onSyncDataChanged={() => {}}
+      />
+    );
+
+    expect(html).toContain('Sessão expirada');
+    expect(html).not.toContain('>Conectado<');
+    expect(html).toContain('Pesaê — Marina');
+    expect(html).toContain('Abrir planilha');
+    expect(html).toContain('data-testid="sheets-reconnect-button"');
+    expect(html).toContain('Reconectar conta Google');
+    expect(html).toContain('data-testid="sheets-sync-now-button"');
+    expect(html).toContain('Sincronizar agora');
+  });
+
+  it('mantém estado "Conectado" quando accessToken expirou mas há refreshToken disponível para renovação automática', () => {
+    vi.stubEnv('DEV', false);
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', '123456-test.apps.googleusercontent.com');
+    const spreadsheetId = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms';
+    const spreadsheetUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
+
+    localStorage.setItem(
+      'smart_scale_sync_config',
+      JSON.stringify({
+        provider: 'google_oauth',
+        enabled: true,
+        spreadsheetId,
+        spreadsheetUrl,
+        webAppUrl: '',
+        autoSync: true
+      })
+    );
+    saveOAuthToken({
+      accessToken: 'expired-access-token',
+      expiresAtMs: Date.now() - 60_000,
+      refreshToken: '1//durable-refresh-token',
+      refreshViaBackend: true,
+      scope: GOOGLE_DRIVE_FILE_SCOPE
+    });
+
+    const status: SyncStatus = {
+      kind: 'synced',
+      pendingCount: 0,
+      lastSyncAt: new Date().toISOString()
+    };
+
+    const html = renderToStaticMarkup(
+      <SheetsSyncModal
+        isOpen={true}
+        status={status}
+        userName="Marina"
+        onClose={() => {}}
+        onSyncDataChanged={() => {}}
+      />
+    );
+
+    expect(html).toContain('Conectado');
+    expect(html).not.toContain('Sessão expirada');
+    expect(html).not.toContain('data-testid="sheets-reconnect-button"');
+    expect(html).toContain('Sincronizar agora');
   });
 });
