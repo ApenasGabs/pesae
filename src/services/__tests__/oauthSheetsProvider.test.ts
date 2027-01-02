@@ -5,7 +5,12 @@ import {
   uploadProgressPhotoToDrive
 } from '../oauthSheetsProvider';
 import { GOOGLE_DRIVE_FILE_SCOPE, saveOAuthToken } from '../googleOAuth';
-import { HABITOS_SHEET_HEADERS, MEDICOES_SHEET_HEADERS, PERFIL_SHEET_HEADERS } from '../../shared/sheetsSchema';
+import {
+  HABITOS_SHEET_HEADERS,
+  MEDICOES_SHEET_HEADERS,
+  PERFIL_SHEET_HEADERS,
+  PREFERENCIAS_SHEET_HEADERS
+} from '../../shared/sheetsSchema';
 import { SyncConfig } from '../../types';
 
 class MemoryStorage implements Storage {
@@ -89,7 +94,7 @@ describe('OAuthSheetsProvider', () => {
     expect(provisioned.created).toBe(true);
     expect(provisioned.spreadsheetId).toBe('created-sheet-id-123456');
     expect(provisioned.spreadsheetTitle).toBe(SMARTSCALE_SPREADSHEET_TITLE);
-    expect(provisioned.sheetNames).toEqual(['Medicoes', 'Perfil', 'Habitos']);
+    expect(provisioned.sheetNames).toEqual(['Medicoes', 'Perfil', 'Habitos', 'Preferencias']);
 
     const headerUpdateCall = fetchMock.mock.calls.find((call) =>
       String(call[0]).includes('/values:batchUpdate')
@@ -100,10 +105,16 @@ describe('OAuthSheetsProvider', () => {
     expect(body.data[0].values[0]).toEqual([...MEDICOES_SHEET_HEADERS]);
     expect(body.data[1].values[0]).toEqual([...PERFIL_SHEET_HEADERS]);
     expect(body.data[2].values[0]).toEqual([...HABITOS_SHEET_HEADERS]);
+    expect(body.data[3].values[0]).toEqual([...PREFERENCIAS_SHEET_HEADERS]);
   });
 
-  it('reutiliza planilha existente no segundo dispositivo via busca drive.file', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+  it('reutiliza planilha existente no segundo dispositivo e cria aba Preferencias faltante de forma retrocompatível', async () => {
+    const captured: {
+      addedSheetsPayload: { requests?: Array<{ addSheet?: { properties?: { title?: string } } }> } | null;
+      addedHeadersPayload: { data?: Array<{ range: string; values: string[][] }> } | null;
+    } = { addedSheetsPayload: null, addedHeadersPayload: null };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith('https://www.googleapis.com/drive/v3/files')) {
         return new Response(
@@ -132,17 +143,26 @@ describe('OAuthSheetsProvider', () => {
           { status: 200 }
         );
       }
+      if (url.endsWith('/existing-sheet-987654:batchUpdate')) {
+        captured.addedSheetsPayload = JSON.parse(String(init?.body ?? '{}'));
+        return new Response(JSON.stringify({ replies: [] }), { status: 200 });
+      }
       if (url.includes('/values:batchGet')) {
         return new Response(
           JSON.stringify({
             valueRanges: [
               { values: [[...MEDICOES_SHEET_HEADERS]] },
               { values: [[...PERFIL_SHEET_HEADERS]] },
-              { values: [[...HABITOS_SHEET_HEADERS]] }
+              { values: [[...HABITOS_SHEET_HEADERS]] },
+              { values: [] }
             ]
           }),
           { status: 200 }
         );
+      }
+      if (url.includes('/values:batchUpdate')) {
+        captured.addedHeadersPayload = JSON.parse(String(init?.body ?? '{}'));
+        return new Response(JSON.stringify({ totalUpdatedCells: 3 }), { status: 200 });
       }
       return new Response('{}', { status: 404 });
     });
@@ -151,11 +171,20 @@ describe('OAuthSheetsProvider', () => {
     const provider = new OAuthSheetsProvider();
     const res = await provider.testConnection(baseConfig);
     expect(res.ok).toBe(true);
-    expect(res.sheetNames).toEqual(['Medicoes', 'Perfil', 'Habitos']);
+    expect(res.sheetNames).toEqual(['Medicoes', 'Perfil', 'Habitos', 'Preferencias']);
     expect(res.message).toContain('conectada com sucesso');
+    expect(captured.addedSheetsPayload?.requests).toEqual([
+      { addSheet: { properties: { title: 'Preferencias' } } }
+    ]);
+    expect(captured.addedHeadersPayload?.data).toEqual([
+      { range: 'Preferencias!A1', values: [[...PREFERENCIAS_SHEET_HEADERS]] }
+    ]);
   });
 
-  it('executa pull em lote único (values:batchGet) e push com upsert por id', async () => {
+  it('executa pull em lote único (values:batchGet) e push com upsert por id e key para Preferencias', async () => {
+    const capturedUpdates: Array<{ range: string; values: unknown[][] }> = [];
+    const capturedAppends: Array<{ url: string; values: unknown[][] }> = [];
+
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.includes('/v4/spreadsheets/sheet-abc-123456789012?fields=')) {
@@ -165,7 +194,8 @@ describe('OAuthSheetsProvider', () => {
             sheets: [
               { properties: { title: 'Medicoes' } },
               { properties: { title: 'Perfil' } },
-              { properties: { title: 'Habitos' } }
+              { properties: { title: 'Habitos' } },
+              { properties: { title: 'Preferencias' } }
             ]
           }),
           { status: 200 }
@@ -177,7 +207,8 @@ describe('OAuthSheetsProvider', () => {
             valueRanges: [
               { values: [[...MEDICOES_SHEET_HEADERS]] },
               { values: [[...PERFIL_SHEET_HEADERS]] },
-              { values: [[...HABITOS_SHEET_HEADERS]] }
+              { values: [[...HABITOS_SHEET_HEADERS]] },
+              { values: [[...PREFERENCIAS_SHEET_HEADERS]] }
             ]
           }),
           { status: 200 }
@@ -198,13 +229,28 @@ describe('OAuthSheetsProvider', () => {
                   ['id', 'name'],
                   ['u-1', 'Gabriel']
                 ]
+              },
+              {
+                values: [
+                  ['key', 'value', 'updated_at'],
+                  ['themeMode', 'dark', '2026-12-01T10:00:00.000Z']
+                ]
               }
             ]
           }),
           { status: 200 }
         );
       }
-      if (url.includes('/values:batchUpdate') || url.includes(':append')) {
+      if (url.includes('/values:batchUpdate')) {
+        const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+          data?: Array<{ range: string; values: unknown[][] }>;
+        };
+        if (parsed.data) capturedUpdates.push(...parsed.data);
+        return new Response(JSON.stringify({ ok: true, method: init?.method }), { status: 200 });
+      }
+      if (url.includes(':append')) {
+        const parsed = JSON.parse(String(init?.body ?? '{}')) as { values?: unknown[][] };
+        if (parsed.values) capturedAppends.push({ url, values: parsed.values });
         return new Response(JSON.stringify({ ok: true, method: init?.method }), { status: 200 });
       }
       return new Response('{}', { status: 404 });
@@ -225,19 +271,33 @@ describe('OAuthSheetsProvider', () => {
     expect(pulled.measurements[0].id).toBe('m-1');
     expect(pulled.profiles).toHaveLength(1);
     expect(pulled.profiles[0].name).toBe('Gabriel');
+    expect(pulled.preferences).toEqual([
+      { key: 'themeMode', value: 'dark', updated_at: '2026-12-01T10:00:00.000Z' }
+    ]);
 
     const pushed = await provider.push(configured, {
       measurements: [
         { id: 'm-1', user_id: 'u-1', weight_kg: 77.6 },
         { id: 'm-2', user_id: 'u-1', weight_kg: 77.2 }
       ],
-      profiles: [{ id: 'u-1', name: 'Gabriel' }]
+      profiles: [{ id: 'u-1', name: 'Gabriel' }],
+      preferences: [
+        { key: 'themeMode', value: 'light', updated_at: '2026-12-02T10:00:00.000Z' },
+        { key: 'weightUnit', value: 'lb', updated_at: '2026-12-02T10:00:00.000Z' }
+      ]
     });
     expect(pushed).toEqual({
       pushedMeasurements: 2,
       pushedProfiles: 1,
+      pushedPreferences: 2,
       deletedMeasurements: 0
     });
+    expect(capturedUpdates.some((u) => u.range === 'Preferencias!A2')).toBe(true);
+    expect(
+      capturedAppends.some(
+        (a) => a.url.includes('Preferencias') && a.values[0]?.[0] === 'weightUnit'
+      )
+    ).toBe(true);
   });
 
   it('considera isConfigured false quando token está expirado sem refreshToken, e true quando há refreshToken', () => {
@@ -284,7 +344,8 @@ describe('OAuthSheetsProvider', () => {
             sheets: [
               { properties: { sheetId: 42, title: 'Medicoes' } },
               { properties: { sheetId: 43, title: 'Perfil' } },
-              { properties: { sheetId: 44, title: 'Habitos' } }
+              { properties: { sheetId: 44, title: 'Habitos' } },
+              { properties: { sheetId: 45, title: 'Preferencias' } }
             ]
           }),
           { status: 200 }
@@ -296,7 +357,8 @@ describe('OAuthSheetsProvider', () => {
             valueRanges: [
               { values: [[...MEDICOES_SHEET_HEADERS]] },
               { values: [[...PERFIL_SHEET_HEADERS]] },
-              { values: [[...HABITOS_SHEET_HEADERS]] }
+              { values: [[...HABITOS_SHEET_HEADERS]] },
+              { values: [[...PREFERENCIAS_SHEET_HEADERS]] }
             ]
           }),
           { status: 200 }
@@ -347,6 +409,7 @@ describe('OAuthSheetsProvider', () => {
     expect(res).toEqual({
       pushedMeasurements: 0,
       pushedProfiles: 0,
+      pushedPreferences: 0,
       deletedMeasurements: 2
     });
     expect(captured.deleteBatchPayload?.requests).toEqual([

@@ -1,12 +1,18 @@
 import {
   HABITOS_SHEET_HEADERS,
   MEDICOES_SHEET_HEADERS,
-  PERFIL_SHEET_HEADERS
+  PERFIL_SHEET_HEADERS,
+  PREFERENCIAS_SHEET_HEADERS
 } from '../shared/sheetsSchema';
 
-export { HABITOS_SHEET_HEADERS, MEDICOES_SHEET_HEADERS, PERFIL_SHEET_HEADERS };
+export {
+  HABITOS_SHEET_HEADERS,
+  MEDICOES_SHEET_HEADERS,
+  PERFIL_SHEET_HEADERS,
+  PREFERENCIAS_SHEET_HEADERS
+};
 
-export const APPS_SCRIPT_TEMPLATE_VERSION = '1.1.0';
+export const APPS_SCRIPT_TEMPLATE_VERSION = '1.2.0';
 
 export interface AppsScriptTemplateOptions {
   secretToken?: string;
@@ -14,20 +20,22 @@ export interface AppsScriptTemplateOptions {
 
 /**
  * Gera o código Google Apps Script copiável para publicar como Web App pessoal.
- * Cria automaticamente as abas Medicoes, Perfil e Habitos no primeiro uso.
+ * Cria automaticamente as abas Medicoes, Perfil, Habitos e Preferencias no primeiro uso.
  */
 export const buildAppsScriptTemplate = (options: AppsScriptTemplateOptions = {}): string => {
   const tokenLiteral = JSON.stringify((options.secretToken ?? '').trim());
   const medicoesHeaders = JSON.stringify(MEDICOES_SHEET_HEADERS);
   const perfilHeaders = JSON.stringify(PERFIL_SHEET_HEADERS);
   const habitosHeaders = JSON.stringify(HABITOS_SHEET_HEADERS);
+  const preferenciasHeaders = JSON.stringify(PREFERENCIAS_SHEET_HEADERS);
 
   return `// Pesaê — Sincronização Google Sheets (v${APPS_SCRIPT_TEMPLATE_VERSION})
 const SECRET_TOKEN = ${tokenLiteral};
 const SHEETS = {
   Medicoes: ${medicoesHeaders},
   Perfil: ${perfilHeaders},
-  Habitos: ${habitosHeaders}
+  Habitos: ${habitosHeaders},
+  Preferencias: ${preferenciasHeaders}
 };
 
 function doGet() {
@@ -56,7 +64,8 @@ function doPost(e) {
       return jsonOut_({
         ok: true,
         measurements: readRows_(sheets.Medicoes),
-        profiles: readRows_(sheets.Perfil)
+        profiles: readRows_(sheets.Perfil),
+        preferences: readRows_(sheets.Preferencias)
       });
     }
 
@@ -69,9 +78,10 @@ function doPost(e) {
         const sheets = ensureSheets_();
         const pushedProfiles = upsertRows_(sheets.Perfil, SHEETS.Perfil, body.profiles || [], ['id']);
         const pushedMeasurements = upsertRows_(sheets.Medicoes, SHEETS.Medicoes, body.measurements || [], ['id', 'user_id|timestamp']);
+        const pushedPreferences = upsertRows_(sheets.Preferencias, SHEETS.Preferencias, body.preferences || [], ['key']);
         const deletedMeasurements = deleteRows_(sheets.Medicoes, SHEETS.Medicoes, body.deletedMeasurements || [], ['id', 'user_id|timestamp']);
         SpreadsheetApp.flush();
-        return jsonOut_({ ok: true, pushedMeasurements, pushedProfiles, deletedMeasurements });
+        return jsonOut_({ ok: true, pushedMeasurements, pushedProfiles, pushedPreferences, deletedMeasurements });
       } finally {
         lock.releaseLock();
       }

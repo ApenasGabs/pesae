@@ -10,6 +10,7 @@ import {
   HABITOS_SHEET_HEADERS,
   MEDICOES_SHEET_HEADERS,
   PERFIL_SHEET_HEADERS,
+  PREFERENCIAS_SHEET_HEADERS,
   buildAppsScriptTemplate
 } from '../appsScriptTemplate';
 import {
@@ -18,8 +19,12 @@ import {
   ServiceAccountSyncProvider,
   SheetsSyncService,
   getDefaultSyncProvider,
+  getSheetsUiPreferences,
   measurementToSheetRow,
+  preferencesToSheetRows,
+  saveSheetsUiPreferences,
   sheetRowToMeasurement,
+  sheetRowsToPreferences,
   validateAppsScriptUrl,
   validateSpreadsheetUrl
 } from '../sheetsSync';
@@ -108,6 +113,7 @@ describe('appsScriptTemplate', () => {
       'created_at'
     ]);
     expect(HABITOS_SHEET_HEADERS).toContain('habit_type');
+    expect(PREFERENCIAS_SHEET_HEADERS).toEqual(['key', 'value', 'updated_at']);
   });
 
   it('gera template versionado escapando com segurança o token opcional', () => {
@@ -118,6 +124,8 @@ describe('appsScriptTemplate', () => {
     expect(script).toContain('Medicoes');
     expect(script).toContain('Perfil');
     expect(script).toContain('Habitos');
+    expect(script).toContain('Preferencias');
+    expect(script).toContain('body.preferences');
     expect(script).toContain('const SECRET_TOKEN = "segredo-\\"teste\\"\\n123";');
   });
 });
@@ -1017,9 +1025,11 @@ describe('ServiceAccountSyncProvider & multi-provider routing', () => {
       .mockResolvedValueOnce({
         pushedMeasurements: 1,
         pushedProfiles: 0,
+        pushedPreferences: 0,
         deletedMeasurements: 0,
         pulledMeasurements: 2,
         pulledProfiles: 0,
+        pulledPreferences: 0,
         skippedDuplicates: 0,
         remainingQueue: 0,
         syncedAt: '2026-12-15T10:00:00.000Z'
@@ -1053,9 +1063,11 @@ describe('ServiceAccountSyncProvider & multi-provider routing', () => {
       .mockResolvedValueOnce({
         pushedMeasurements: 0,
         pushedProfiles: 0,
+        pushedPreferences: 0,
         deletedMeasurements: 0,
         pulledMeasurements: 1,
         pulledProfiles: 0,
+        pulledPreferences: 0,
         skippedDuplicates: 0,
         remainingQueue: 0,
         syncedAt: '2026-12-15T10:05:00.000Z'
@@ -1065,5 +1077,319 @@ describe('ServiceAccountSyncProvider & multi-provider routing', () => {
     expect(authCallCount).toBe(2);
     expect(secondOut.reconnected?.spreadsheetId).toBe(sheetId);
     expect(secondOut.result.pulledMeasurements).toBe(1);
+  });
+
+  it('serializa e deserializa preferências completas (AppSettings + opções do Sheets) com resiliência', () => {
+    const settings = StorageService.saveSettings({
+      themeMode: 'dark',
+      glassEnabled: true,
+      glassOpacity: 62,
+      weightUnit: 'lb',
+      heightUnit: 'ft',
+      defaultChartPeriod: '1y',
+      privacyMode: true,
+      reminders: {
+        weighInEnabled: true,
+        weighInTime: '06:45',
+        hydrationEnabled: true,
+        hydrationIntervalHours: 3,
+        hydrationStartTime: '09:00',
+        hydrationEndTime: '20:00'
+      }
+    });
+
+    const rows = preferencesToSheetRows(
+      settings,
+      { autoSync: false, includeMetrics: false, includePets: true },
+      '2026-12-20T12:00:00.000Z'
+    );
+    expect(rows.map((r) => r.key)).toContain('themeMode');
+    expect(rows.map((r) => r.key)).toContain('sheetsIncludePets');
+
+    const parsed = sheetRowsToPreferences(rows);
+    expect(parsed.hasPreferences).toBe(true);
+    expect(parsed.settingsPatch).toEqual(settings);
+    expect(parsed.sheetsAutoSync).toBe(false);
+    expect(parsed.sheetsIncludeMetrics).toBe(false);
+    expect(parsed.sheetsIncludePets).toBe(true);
+
+    // Resiliência a tipos nativos do Sheets (booleans/números) e glassOpacity null
+    const coerced = sheetRowsToPreferences([
+      { key: 'themeMode', value: 'LIGHT' },
+      { key: 'glassEnabled', value: true as unknown as string },
+      { key: 'glassOpacity', value: '' },
+      { key: 'privacyMode', value: false as unknown as string },
+      { key: 'themeMode_invalido', value: 'purple' }
+    ]);
+    expect(coerced.settingsPatch.themeMode).toBe('light');
+    expect(coerced.settingsPatch.glassEnabled).toBe(true);
+    expect(coerced.settingsPatch.glassOpacity).toBeNull();
+    expect(coerced.settingsPatch.privacyMode).toBe(false);
+  });
+
+  it('sempre substitui preferências locais pelas da planilha no login/syncNow e notifica listeners reativos', async () => {
+    StorageService.saveUsers([SAMPLE_USER]);
+    StorageService.setActiveUserId(SAMPLE_USER.id);
+
+    // Dispositivo novo começa com configurações locais padrão (ou alteradas antes do login)
+    StorageService.saveSettings({
+      themeMode: 'light',
+      glassEnabled: false,
+      glassOpacity: null,
+      weightUnit: 'kg',
+      heightUnit: 'cm',
+      defaultChartPeriod: '90d',
+      privacyMode: false
+    });
+    saveSheetsUiPreferences({ includeMetrics: true, includePets: false });
+
+    const remoteRows = preferencesToSheetRows(
+      {
+        themeMode: 'dark',
+        glassEnabled: true,
+        glassOpacity: 48,
+        weightUnit: 'lb',
+        heightUnit: 'ft',
+        defaultChartPeriod: '1y',
+        privacyMode: true,
+        reminders: {
+          weighInEnabled: true,
+          weighInTime: '07:00',
+          hydrationEnabled: true,
+          hydrationIntervalHours: 2,
+          hydrationStartTime: '08:00',
+          hydrationEndTime: '22:00'
+        }
+      },
+      { autoSync: false, includeMetrics: false, includePets: true },
+      '2026-12-21T10:00:00.000Z'
+    );
+
+    const pushMock = vi.fn().mockResolvedValue({
+      pushedMeasurements: 0,
+      pushedProfiles: 0,
+      pushedPreferences: 0
+    });
+    const mockProvider = {
+      id: 'apps_script' as const,
+      name: 'Mock Provider',
+      isConfigured: (cfg: { enabled: boolean }) => cfg.enabled,
+      testConnection: vi.fn().mockResolvedValue({ ok: true, message: 'ok' }),
+      push: pushMock,
+      pull: vi.fn().mockResolvedValue({
+        measurements: [],
+        profiles: [
+          {
+            id: SAMPLE_USER.id,
+            name: SAMPLE_USER.name,
+            gender: SAMPLE_USER.gender,
+            height_cm: SAMPLE_USER.heightCm,
+            birth_date: SAMPLE_USER.birthDate,
+            activity_level: SAMPLE_USER.activityLevel,
+            target_weight_kg: SAMPLE_USER.targetWeightKg,
+            created_at: SAMPLE_USER.createdAt
+          }
+        ],
+        preferences: remoteRows
+      })
+    };
+
+    const service = new SheetsSyncService(mockProvider);
+    const notifiedSettings: unknown[] = [];
+    const unsubscribe = service.subscribePreferencesChanged((next) => {
+      notifiedSettings.push(next);
+    });
+
+    service.saveConfig({
+      provider: 'apps_script',
+      enabled: true,
+      webAppUrl: VALID_WEB_APP_URL,
+      autoSync: true
+    });
+
+    const result = await service.syncNow({ force: true });
+    expect(result.pulledPreferences).toBe(11);
+    expect(notifiedSettings).toHaveLength(1);
+
+    const localSettings = StorageService.getSettings();
+    expect(localSettings.themeMode).toBe('dark');
+    expect(localSettings.glassEnabled).toBe(true);
+    expect(localSettings.glassOpacity).toBe(48);
+    expect(localSettings.weightUnit).toBe('lb');
+    expect(localSettings.heightUnit).toBe('ft');
+    expect(localSettings.defaultChartPeriod).toBe('1y');
+    expect(localSettings.privacyMode).toBe(true);
+    expect(localSettings.reminders.weighInEnabled).toBe(true);
+    expect(localSettings.reminders.weighInTime).toBe('07:00');
+    expect(getSheetsUiPreferences()).toEqual({ includeMetrics: false, includePets: true });
+    expect(service.getConfig().autoSync).toBe(false);
+    // Todas as chaves já existiam na planilha -> nenhum backfill necessário
+    expect(pushMock).not.toHaveBeenCalled();
+
+    unsubscribe();
+  });
+
+  it('envia preferências locais no backfill quando a planilha ainda não tem preferências salvas', async () => {
+    StorageService.saveSettings({
+      themeMode: 'dark',
+      weightUnit: 'st',
+      privacyMode: true
+    });
+    saveSheetsUiPreferences({ includeMetrics: false, includePets: true });
+
+    const pushCalls: Array<{ preferences?: Array<{ key?: string; value?: unknown }> }> = [];
+    const mockProvider = {
+      id: 'apps_script' as const,
+      name: 'Mock Provider',
+      isConfigured: (cfg: { enabled: boolean }) => cfg.enabled,
+      testConnection: vi.fn().mockResolvedValue({ ok: true, message: 'ok' }),
+      push: vi.fn().mockImplementation(async (_cfg, payload) => {
+        pushCalls.push(payload);
+        return {
+          pushedMeasurements: payload.measurements.length,
+          pushedProfiles: payload.profiles.length,
+          pushedPreferences: payload.preferences?.length ?? 0
+        };
+      }),
+      pull: vi.fn().mockResolvedValue({
+        measurements: [],
+        profiles: [],
+        preferences: []
+      })
+    };
+
+    const service = new SheetsSyncService(mockProvider);
+    service.saveConfig({
+      provider: 'apps_script',
+      enabled: true,
+      webAppUrl: VALID_WEB_APP_URL,
+      autoSync: true
+    });
+
+    const result = await service.syncNow({ force: true });
+    expect(result.pulledPreferences).toBe(0);
+    expect(result.pushedPreferences).toBe(11);
+    expect(pushCalls).toHaveLength(1);
+    const pushedMap = new Map(
+      (pushCalls[0].preferences ?? []).map((row) => [row.key, row.value])
+    );
+    expect(pushedMap.get('themeMode')).toBe('dark');
+    expect(pushedMap.get('weightUnit')).toBe('st');
+    expect(pushedMap.get('privacyMode')).toBe('true');
+    expect(pushedMap.get('sheetsIncludeMetrics')).toBe('false');
+    expect(pushedMap.get('sheetsIncludePets')).toBe('true');
+  });
+
+  it('enqueueAndSyncPreferences sincroniza automaticamente com autoSync ativo e ignora antes de conectar', async () => {
+    const pushMock = vi.fn().mockResolvedValue({
+      pushedMeasurements: 0,
+      pushedProfiles: 0,
+      pushedPreferences: 11
+    });
+    const mockProvider = {
+      id: 'apps_script' as const,
+      name: 'Mock Provider',
+      isConfigured: (cfg: { enabled: boolean }) => cfg.enabled,
+      testConnection: vi.fn().mockResolvedValue({ ok: true, message: 'ok' }),
+      push: pushMock,
+      pull: vi.fn().mockResolvedValue({ measurements: [], profiles: [], preferences: [] })
+    };
+
+    const service = new SheetsSyncService(mockProvider);
+    // Antes de conectar, alterações locais não devem poluir a fila (preserva pull no login)
+    await service.enqueueAndSyncPreferences();
+    expect(service.getQueue()).toHaveLength(0);
+    expect(pushMock).not.toHaveBeenCalled();
+
+    // Conectado com autoSync ativo -> enfileira e envia imediatamente
+    service.saveConfig({
+      provider: 'apps_script',
+      enabled: true,
+      webAppUrl: VALID_WEB_APP_URL,
+      autoSync: true
+    });
+    StorageService.saveSettings({ themeMode: 'dark' });
+    await service.enqueueAndSyncPreferences();
+
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    expect(pushMock.mock.calls[0][1].preferences).toBeDefined();
+    expect(service.getQueue()).toHaveLength(0);
+
+    // Com autoSync desativado -> mantém na fila sem disparar rede imediata
+    service.saveConfig({
+      provider: 'apps_script',
+      enabled: true,
+      webAppUrl: VALID_WEB_APP_URL,
+      autoSync: false
+    });
+    await service.enqueueAndSyncPreferences();
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    expect(service.getQueue()).toHaveLength(1);
+    expect(service.getQueue()[0].entityType).toBe('preferences');
+  });
+
+  it('AppsScriptSyncProvider e ServiceAccountSyncProvider enviam e leem preferences no push e pull', async () => {
+    const prefsPayload = [{ key: 'themeMode', value: 'dark', updated_at: '2026-12-22T10:00:00.000Z' }];
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ ok: true, pushedMeasurements: 0, pushedProfiles: 0, pushedPreferences: 1 }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ ok: true, measurements: [], profiles: [], preferences: prefsPayload }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ ok: true, pushedMeasurements: 0, pushedProfiles: 0, pushedPreferences: 1 }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ ok: true, measurements: [], profiles: [], preferences: prefsPayload }),
+          { status: 200 }
+        )
+      );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const appsProvider = new AppsScriptSyncProvider(5_000);
+    const appsCfg: SyncConfig = {
+      provider: 'apps_script',
+      enabled: true,
+      webAppUrl: VALID_WEB_APP_URL,
+      autoSync: true
+    };
+    const appsPush = await appsProvider.push(appsCfg, {
+      measurements: [],
+      profiles: [],
+      preferences: prefsPayload
+    });
+    expect(appsPush.pushedPreferences).toBe(1);
+    const appsPull = await appsProvider.pull(appsCfg);
+    expect(appsPull.preferences).toEqual(prefsPayload);
+
+    const saProvider = new ServiceAccountSyncProvider(5_000);
+    const saCfg: SyncConfig = {
+      provider: 'service_account',
+      enabled: true,
+      webAppUrl: '',
+      spreadsheetId: '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms',
+      spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit',
+      autoSync: true
+    };
+    const saPush = await saProvider.push(saCfg, {
+      measurements: [],
+      profiles: [],
+      preferences: prefsPayload
+    });
+    expect(saPush.pushedPreferences).toBe(1);
+    const saPull = await saProvider.pull(saCfg);
+    expect(saPull.preferences).toEqual(prefsPayload);
   });
 });

@@ -5,6 +5,7 @@ import {
 import {
   RemoteSheetMeasurementDeleteRef,
   RemoteSheetMeasurementRow,
+  RemoteSheetPreferenceRow,
   RemoteSheetProfileRow,
   SyncConfig,
   SyncConnectionResult,
@@ -220,11 +221,12 @@ const rowsToObjects = (values: unknown[][] | undefined): Array<Record<string, un
 const upsertTabRows = async (
   spreadsheetId: string,
   accessToken: string,
-  tabName: 'Medicoes' | 'Perfil',
+  tabName: 'Medicoes' | 'Perfil' | 'Preferencias',
   headers: readonly string[],
   items: Array<Record<string, unknown>>,
   existingValues: unknown[][] | undefined,
-  timeoutMs = DEFAULT_TIMEOUT_MS
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  keyField = 'id'
 ): Promise<number> => {
   if (items.length === 0) return 0;
 
@@ -233,14 +235,14 @@ const upsertTabRows = async (
       ? existingValues[0].map((h) => String(h ?? '').trim()).filter(Boolean)
       : [...headers];
 
-  const idColIndex = sheetHeaders.indexOf('id');
-  const existingRowById = new Map<string, number>();
+  const keyColIndex = sheetHeaders.indexOf(keyField);
+  const existingRowByKey = new Map<string, number>();
 
-  if (existingValues && idColIndex >= 0) {
+  if (existingValues && keyColIndex >= 0) {
     for (let r = 1; r < existingValues.length; r++) {
-      const idVal = String(existingValues[r]?.[idColIndex] ?? '').trim();
-      if (idVal) {
-        existingRowById.set(idVal, r + 1);
+      const keyVal = String(existingValues[r]?.[keyColIndex] ?? '').trim();
+      if (keyVal) {
+        existingRowByKey.set(keyVal, r + 1);
       }
     }
   }
@@ -253,8 +255,8 @@ const upsertTabRows = async (
       const val = item[col];
       return val === undefined || val === null ? '' : val;
     });
-    const itemId = String(item.id ?? '').trim();
-    const existingRowNumber = itemId ? existingRowById.get(itemId) : undefined;
+    const itemKey = String(item[keyField] ?? '').trim();
+    const existingRowNumber = itemKey ? existingRowByKey.get(itemKey) : undefined;
 
     if (existingRowNumber) {
       updates.push({
@@ -570,13 +572,20 @@ export class OAuthSheetsProvider implements SyncProvider {
   }
 
   async push(config: SyncConfig, payload: SyncPushPayload): Promise<SyncPushResult> {
+    const preferences = payload.preferences ?? [];
     const deletedMeasurementsRefs = payload.deletedMeasurements ?? [];
     if (
       payload.measurements.length === 0 &&
       payload.profiles.length === 0 &&
+      preferences.length === 0 &&
       deletedMeasurementsRefs.length === 0
     ) {
-      return { pushedMeasurements: 0, pushedProfiles: 0, deletedMeasurements: 0 };
+      return {
+        pushedMeasurements: 0,
+        pushedProfiles: 0,
+        pushedPreferences: 0,
+        deletedMeasurements: 0
+      };
     }
 
     const token = await getValidOAuthAccessToken();
@@ -584,7 +593,7 @@ export class OAuthSheetsProvider implements SyncProvider {
     const spreadsheetId = provisioned.spreadsheetId;
 
     const existingBatch = await googleApiFetch<ValuesBatchGetResponse>(
-      `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes!A:AB')}&ranges=${encodeURIComponent('Perfil!A:H')}`,
+      `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes!A:AB')}&ranges=${encodeURIComponent('Perfil!A:H')}&ranges=${encodeURIComponent('Preferencias!A:C')}`,
       token,
       {},
       this.timeoutMs
@@ -592,6 +601,7 @@ export class OAuthSheetsProvider implements SyncProvider {
 
     const medicoesValues = existingBatch.valueRanges?.[0]?.values;
     const perfilValues = existingBatch.valueRanges?.[1]?.values;
+    const preferenciasValues = existingBatch.valueRanges?.[2]?.values;
 
     const pushedMeasurements = await upsertTabRows(
       spreadsheetId,
@@ -624,9 +634,21 @@ export class OAuthSheetsProvider implements SyncProvider {
       this.timeoutMs
     );
 
+    const pushedPreferences = await upsertTabRows(
+      spreadsheetId,
+      token,
+      'Preferencias',
+      SHEET_SCHEMA_MAP.Preferencias,
+      preferences as Array<Record<string, unknown>>,
+      preferenciasValues,
+      this.timeoutMs,
+      'key'
+    );
+
     return {
       pushedMeasurements,
       pushedProfiles,
+      pushedPreferences,
       deletedMeasurements
     };
   }
@@ -637,7 +659,7 @@ export class OAuthSheetsProvider implements SyncProvider {
     const spreadsheetId = provisioned.spreadsheetId;
 
     const batch = await googleApiFetch<ValuesBatchGetResponse>(
-      `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes!A:AB')}&ranges=${encodeURIComponent('Perfil!A:H')}`,
+      `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes!A:AB')}&ranges=${encodeURIComponent('Perfil!A:H')}&ranges=${encodeURIComponent('Preferencias!A:C')}`,
       token,
       {},
       this.timeoutMs
@@ -645,7 +667,8 @@ export class OAuthSheetsProvider implements SyncProvider {
 
     return {
       measurements: rowsToObjects(batch.valueRanges?.[0]?.values) as RemoteSheetMeasurementRow[],
-      profiles: rowsToObjects(batch.valueRanges?.[1]?.values) as RemoteSheetProfileRow[]
+      profiles: rowsToObjects(batch.valueRanges?.[1]?.values) as RemoteSheetProfileRow[],
+      preferences: rowsToObjects(batch.valueRanges?.[2]?.values) as RemoteSheetPreferenceRow[]
     };
   }
 }

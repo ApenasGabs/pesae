@@ -1,6 +1,7 @@
 import {
   MEDICOES_SHEET_HEADERS,
   PERFIL_SHEET_HEADERS,
+  PREFERENCIAS_SHEET_HEADERS,
   SHEET_SCHEMA_MAP,
   SheetTabName
 } from '../../src/shared/sheetsSchema';
@@ -393,10 +394,11 @@ const rowsToObjects = (values: unknown[][] | undefined): Array<Record<string, un
 const upsertTabRows = async (
   spreadsheetId: string,
   accessToken: string,
-  tabName: 'Medicoes' | 'Perfil',
+  tabName: 'Medicoes' | 'Perfil' | 'Preferencias',
   headers: readonly string[],
   items: Array<Record<string, unknown>>,
-  existingValues: unknown[][] | undefined
+  existingValues: unknown[][] | undefined,
+  keyField = 'id'
 ): Promise<number> => {
   if (items.length === 0) return 0;
 
@@ -405,14 +407,14 @@ const upsertTabRows = async (
       ? existingValues[0].map((h) => String(h ?? '').trim()).filter(Boolean)
       : [...headers];
 
-  const idColIndex = sheetHeaders.indexOf('id');
-  const existingRowById = new Map<string, number>();
+  const keyColIndex = sheetHeaders.indexOf(keyField);
+  const existingRowByKey = new Map<string, number>();
 
-  if (existingValues && idColIndex >= 0) {
+  if (existingValues && keyColIndex >= 0) {
     for (let r = 1; r < existingValues.length; r++) {
-      const idVal = String(existingValues[r]?.[idColIndex] ?? '').trim();
-      if (idVal) {
-        existingRowById.set(idVal, r + 1); // 1-based sheet row
+      const keyVal = String(existingValues[r]?.[keyColIndex] ?? '').trim();
+      if (keyVal) {
+        existingRowByKey.set(keyVal, r + 1); // 1-based sheet row
       }
     }
   }
@@ -425,8 +427,8 @@ const upsertTabRows = async (
       const val = item[col];
       return val === undefined || val === null ? '' : val;
     });
-    const itemId = String(item.id ?? '').trim();
-    const existingRowNumber = itemId ? existingRowById.get(itemId) : undefined;
+    const itemKey = String(item[keyField] ?? '').trim();
+    const existingRowNumber = itemKey ? existingRowByKey.get(itemKey) : undefined;
 
     if (existingRowNumber) {
       updates.push({
@@ -609,6 +611,7 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
     spreadsheetId?: string;
     measurements?: Array<Record<string, unknown>>;
     profiles?: Array<Record<string, unknown>>;
+    preferences?: Array<Record<string, unknown>>;
     deletedMeasurements?: DeleteMeasurementRef[];
   };
 
@@ -673,20 +676,22 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
 
     if (body.action === 'pull') {
       const data = await googleSheetsFetch<ValuesBatchGetResponse>(
-        `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes')}&ranges=${encodeURIComponent('Perfil')}`,
+        `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes')}&ranges=${encodeURIComponent('Perfil')}&ranges=${encodeURIComponent('Preferencias')}`,
         accessToken
       );
 
       return jsonResponse(request, {
         ok: true,
         measurements: rowsToObjects(data.valueRanges?.[0]?.values),
-        profiles: rowsToObjects(data.valueRanges?.[1]?.values)
+        profiles: rowsToObjects(data.valueRanges?.[1]?.values),
+        preferences: rowsToObjects(data.valueRanges?.[2]?.values)
       });
     }
 
     if (body.action === 'push') {
       const measurements = Array.isArray(body.measurements) ? body.measurements : [];
       const profiles = Array.isArray(body.profiles) ? body.profiles : [];
+      const preferences = Array.isArray(body.preferences) ? body.preferences : [];
       const deletedMeasurementsRefs = Array.isArray(body.deletedMeasurements)
         ? body.deletedMeasurements.filter(
             (item): item is DeleteMeasurementRef =>
@@ -695,7 +700,7 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
         : [];
 
       const existingData = await googleSheetsFetch<ValuesBatchGetResponse>(
-        `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes')}&ranges=${encodeURIComponent('Perfil')}`,
+        `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes')}&ranges=${encodeURIComponent('Perfil')}&ranges=${encodeURIComponent('Preferencias')}`,
         accessToken
       );
 
@@ -727,10 +732,21 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
         existingData.valueRanges?.[1]?.values
       );
 
+      const pushedPreferences = await upsertTabRows(
+        spreadsheetId,
+        accessToken,
+        'Preferencias',
+        PREFERENCIAS_SHEET_HEADERS,
+        preferences,
+        existingData.valueRanges?.[2]?.values,
+        'key'
+      );
+
       return jsonResponse(request, {
         ok: true,
         pushedMeasurements,
         pushedProfiles,
+        pushedPreferences,
         deletedMeasurements
       });
     }
