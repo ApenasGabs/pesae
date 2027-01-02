@@ -83,6 +83,7 @@ interface ProfileSettingsViewProps {
   onAddPet?: () => void;
   onEditPet?: (pet: PetProfile) => void;
   onWeighPet?: (petId: string) => void;
+  onSelectPet?: (pet: PetProfile) => void;
   syncStatus?: SyncStatus;
   status?: BluetoothStatus;
   reading?: BluetoothReading;
@@ -177,6 +178,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
   onAddPet = noop,
   onEditPet = noop,
   onWeighPet = noop,
+  onSelectPet = noop,
   petMeasurements = [],
   privacyMode = false,
   onOpenImportExport,
@@ -234,6 +236,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
         onAddPet={onAddPet}
         onEditPet={onEditPet}
         onWeighPet={onWeighPet}
+        onSelectPet={onSelectPet}
       />
     );
   }

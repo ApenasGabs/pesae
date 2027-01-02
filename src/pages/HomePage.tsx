@@ -45,6 +45,7 @@ export const HomePage: React.FC = () => {
     setIsActionSheetOpen,
     setEditingPet,
     setIsPetProfileModalOpen,
+    setSelectedPetDetailId,
     clearDiagnosticPackets,
     handleTogglePrivacy,
     handleStartWeighingFlow,
@@ -185,6 +186,7 @@ export const HomePage: React.FC = () => {
             setIsPetProfileModalOpen(true);
           }}
           onWeighPet={handleOpenWeighPet}
+          onSelectPet={(pet) => setSelectedPetDetailId(pet.id)}
           onDeletePetMeasurement={handleDeletePetMeasurement}
         />
       </PageContainer>

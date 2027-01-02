@@ -3,6 +3,7 @@ import { UserModal } from './UserModal';
 import { TrendChartModal } from './TrendChartModal';
 import { QuickActionSheet } from './QuickActionSheet';
 import { PetProfileModal } from './PetProfileModal';
+import { PetDetailModal } from './PetDetailModal';
 import { ManualWeightModal } from './ManualWeightModal';
 import { HabitQuickLogModal } from './HabitQuickLogModal';
 import { StorageService } from '../services/storage';
@@ -31,6 +32,9 @@ export const AppModals: React.FC = () => {
     setIsPetProfileModalOpen,
     editingPet,
     setEditingPet,
+    selectedPetForDetail,
+    setSelectedPetDetailId,
+    petMeasurements,
     activeHabitType,
     setActiveHabitType,
     activeMealType,
@@ -40,6 +44,7 @@ export const AppModals: React.FC = () => {
     handleOpenWeighPet,
     handleSavePet,
     handleDeletePet,
+    handleDeletePetMeasurement,
     clearPendingPetWeighAfterCreate,
     handleSaveManualRecord,
     handleSaveHabitLog,
@@ -92,6 +97,22 @@ export const AppModals: React.FC = () => {
         }}
         onSave={handleSavePet}
         onDelete={handleDeletePet}
+      />
+
+      <PetDetailModal
+        isOpen={Boolean(selectedPetForDetail)}
+        pet={selectedPetForDetail}
+        records={petMeasurements}
+        privacyMode={privacyMode}
+        weightUnit={settings.weightUnit}
+        defaultPeriod={settings.defaultChartPeriod}
+        onClose={() => setSelectedPetDetailId(null)}
+        onWeighPet={(petId) => handleOpenWeighPet(petId)}
+        onEditPet={(pet) => {
+          setEditingPet(pet);
+          setIsPetProfileModalOpen(true);
+        }}
+        onDeleteMeasurement={handleDeletePetMeasurement}
       />
 
       <ManualWeightModal
