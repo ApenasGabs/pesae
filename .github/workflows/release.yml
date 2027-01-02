@@ -14,8 +14,64 @@ permissions:
   issues: write
 
 jobs:
+  prepare:
+    name: 🧭 Resolve Target Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve_version.outputs.version }}
+      tag: ${{ steps.resolve_version.outputs.tag }}
+      version_code: ${{ steps.resolve_version.outputs.version_code }}
+      has_new_tag: ${{ steps.resolve_version.outputs.has_new_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Preview next semantic version (push to main)
+        id: preview_tag
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: mathieudutour/github-tag-action@v6.2
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          default_bump: patch
+          release_branches: main
+          dry_run: true
+
+      - name: Resolve version and Android versionCode
+        id: resolve_version
+        run: |
+          PREVIEW_TAG="${{ steps.preview_tag.outputs.new_tag }}"
+          if [ -n "$PREVIEW_TAG" ]; then
+            TARGET_TAG="$PREVIEW_TAG"
+            HAS_NEW_TAG="true"
+          else
+            LATEST_TAG="$(git describe --tags --abbrev=0 2>/dev/null || echo '')"
+            if [ -n "$LATEST_TAG" ]; then
+              TARGET_TAG="$LATEST_TAG"
+            else
+              TARGET_TAG="v$(node -e "import('./scripts/generate-ota-manifest.mjs').then((m) => console.log(m.resolveWebVersion()))")"
+            fi
+            HAS_NEW_TAG="false"
+          fi
+
+          VERSION="$(node -e "import('./scripts/generate-ota-manifest.mjs').then((m) => console.log(m.normalizeVersion(process.argv[1])))" "$TARGET_TAG")"
+          VERSION_CODE="$(node -e "import('./scripts/generate-ota-manifest.mjs').then((m) => console.log(m.computeAndroidVersionCode(process.argv[1])))" "$VERSION")"
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "has_new_tag=$HAS_NEW_TAG" >> "$GITHUB_OUTPUT"
+          echo "Resolved target version: $VERSION (tag=v$VERSION, versionCode=$VERSION_CODE, has_new_tag=$HAS_NEW_TAG)"
+
   validate:
     name: 🧪 Test & Build
+    needs: prepare
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -43,6 +99,9 @@ jobs:
           npm run build
         env:
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          VITE_APP_VERSION: ${{ needs.prepare.outputs.version }}
+          APP_VERSION_NAME: ${{ needs.prepare.outputs.version }}
+          APP_VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -53,7 +112,7 @@ jobs:
 
   build-android:
     name: 📱 Build Android APK
-    needs: validate
+    needs: [prepare, validate]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -94,7 +153,12 @@ jobs:
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon \
+            -PAPP_VERSION_NAME="${{ needs.prepare.outputs.version }}" \
+            -PAPP_VERSION_CODE="${{ needs.prepare.outputs.version_code }}"
+        env:
+          APP_VERSION_NAME: ${{ needs.prepare.outputs.version }}
+          APP_VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
 
       - name: Prepare APK artifact
         run: |
@@ -110,8 +174,8 @@ jobs:
 
   release:
     name: 🚀 Automatic Release
-    needs: [validate, build-android]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [prepare, validate, build-android]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.prepare.outputs.has_new_tag == 'true'
     outputs:
       new_tag: ${{ steps.tag_version.outputs.new_tag }}
     runs-on: ubuntu-latest
@@ -125,13 +189,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Bump version and generate release tag
+      - name: Create release tag
         id: tag_version
         uses: mathieudutour/github-tag-action@v6.2
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          default_bump: patch
-          release_branches: main
+          custom_tag: ${{ needs.prepare.outputs.tag }}
 
       - name: Download Android APK artifact
         uses: actions/download-artifact@v4
@@ -146,20 +209,20 @@ jobs:
           path: dist
 
       - name: Generate OTA web-bundle.zip and version.json
-        if: steps.tag_version.outputs.new_tag != ''
         run: |
+          RELEASE_TAG="${{ steps.tag_version.outputs.new_tag || needs.prepare.outputs.tag }}"
           node scripts/generate-ota-manifest.mjs \
-            --web-version "${{ steps.tag_version.outputs.new_tag }}" \
+            --web-version "$RELEASE_TAG" \
+            --native-version "$RELEASE_TAG" \
             --dist-dir dist \
             --bundle-out release-assets/web-bundle.zip \
             --out release-assets/version.json
 
       - name: Create GitHub Release
-        if: steps.tag_version.outputs.new_tag != ''
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.tag_version.outputs.new_tag }}
-          name: Release ${{ steps.tag_version.outputs.new_tag }}
+          tag_name: ${{ steps.tag_version.outputs.new_tag || needs.prepare.outputs.tag }}
+          name: Release ${{ steps.tag_version.outputs.new_tag || needs.prepare.outputs.tag }}
           body: ${{ steps.tag_version.outputs.changelog }}
           files: release-assets/*
           generate_release_notes: true
@@ -169,8 +232,8 @@ jobs:
 
   deploy:
     name: 🌐 Cloudflare Pages Deploy
-    needs: [validate, release]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [prepare, validate, release]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.prepare.result == 'success' && needs.validate.result == 'success' && (needs.release.result == 'success' || needs.release.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -186,12 +249,17 @@ jobs:
 
       - name: Package OTA web-bundle.zip and version.json
         run: |
-          WEB_VERSION="${{ needs.release.outputs.new_tag }}"
+          WEB_VERSION="${{ needs.release.outputs.new_tag || needs.prepare.outputs.version }}"
           if [ -z "$WEB_VERSION" ]; then
             WEB_VERSION="$(git describe --tags --abbrev=0 2>/dev/null || echo '')"
           fi
           if [ -n "$WEB_VERSION" ]; then
-            node scripts/generate-ota-manifest.mjs --web-version "$WEB_VERSION" --with-bundle --dist-dir dist --out dist/version.json
+            node scripts/generate-ota-manifest.mjs \
+              --web-version "$WEB_VERSION" \
+              --native-version "$WEB_VERSION" \
+              --with-bundle \
+              --dist-dir dist \
+              --out dist/version.json
           else
             node scripts/generate-ota-manifest.mjs --with-bundle --dist-dir dist --out dist/version.json
           fi
@@ -211,6 +279,6 @@ jobs:
         if: env.CLOUDFLARE_API_TOKEN == ''
         run: |
           echo "Notice: Secret CLOUDFLARE_API_TOKEN not configured in repository."
-          echo "Custom domain scale.apenasgabs.dev is active."
+          echo "Custom domain pesae.apenasgabs.dev is active."
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

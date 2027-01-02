@@ -5,7 +5,10 @@ import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   buildOtaZipBundle,
+  computeAndroidVersionCode,
   createZipBuffer,
+  extractNativeVersionFromGradle,
+  resolveNativeVersion,
   resolveWebVersion
 } from '../generate-ota-manifest.mjs';
 
@@ -33,13 +36,57 @@ describe('generate-ota-manifest (Node build & ZIP bundler)', () => {
       })
     ).toBe('0.13.0');
 
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')
+    );
+
     expect(
       resolveWebVersion({
         rootDir: process.cwd(),
         env: { CF_PAGES_COMMIT_SHA: 'abcdef1234567890' },
         gitRunner: () => ''
       })
-    ).toBe('1.0.0-abcdef1');
+    ).toBe(`${pkg.version}-abcdef1`);
+  });
+
+  it('resolveNativeVersion e computeAndroidVersionCode mantêm versão consistente para APK e version.json', () => {
+    expect(computeAndroidVersionCode('v0.30.0')).toBe(30000);
+    expect(computeAndroidVersionCode('0.30.1')).toBe(30001);
+    expect(computeAndroidVersionCode('1.2.3-abcdef1')).toBe(1002003);
+
+    expect(
+      resolveNativeVersion({
+        explicitVersion: 'v0.31.0',
+        env: { VITE_APP_VERSION: '0.30.0' },
+        gitRunner: () => 'v0.29.0'
+      })
+    ).toBe('0.31.0');
+
+    expect(
+      resolveNativeVersion({
+        env: { APP_VERSION_NAME: '0.30.5', VITE_APP_VERSION: '0.30.0' },
+        gitRunner: () => 'v0.29.0'
+      })
+    ).toBe('0.30.5');
+
+    expect(
+      resolveNativeVersion({
+        env: { VITE_APP_VERSION: 'v0.30.1' },
+        gitRunner: () => 'v0.29.0'
+      })
+    ).toBe('0.30.1');
+
+    expect(
+      resolveNativeVersion({
+        rootDir: process.cwd(),
+        env: {},
+        gitRunner: () => ''
+      })
+    ).toBe(
+      extractNativeVersionFromGradle(
+        fs.readFileSync(path.join(process.cwd(), 'android/app/build.gradle'), 'utf8')
+      )
+    );
   });
 
   it('empacota dist em ZIP válido (Node puro) excluindo version.json, web-bundle.zip e _headers', () => {

@@ -25,24 +25,24 @@ describe('NativeUpdateBanner', () => {
     const nativeRequired: OtaCheckResult = {
       status: 'native-update-required',
       current: baseCurrent,
-      apkUrl: 'https://github.com/ApenasGabs/smart-scale-pwa/releases/latest/download/SmartScale-android.apk',
+      apkUrl: 'https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk',
       remote: {
-        webVersion: '0.13.0',
-        nativeVersion: '1.1',
-        bundleUrl: 'https://scale.apenasgabs.dev/web-bundle.zip',
-        apkUrl: 'https://github.com/ApenasGabs/smart-scale-pwa/releases/latest/download/SmartScale-android.apk'
+        webVersion: '0.31.0',
+        nativeVersion: '0.31.0',
+        bundleUrl: 'https://pesae.apenasgabs.dev/web-bundle.zip',
+        apkUrl: 'https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk'
       }
     };
 
     const html = renderToStaticMarkup(<NativeUpdateBanner otaResult={nativeRequired} />);
-    expect(html).toContain('Nova versão do app disponível (v1.1)');
+    expect(html).toContain('Nova versão do app disponível (v0.31.0)');
     expect(html).toContain('bg-surface glass-surface');
     expect(html).toContain('bg-brand');
     expect(html).toContain('text-on-brand');
     expect(html).toContain('Atualizar');
     expect(html).not.toContain('Baixar APK');
     expect(html).toContain(
-      'https://github.com/ApenasGabs/smart-scale-pwa/releases/latest/download/SmartScale-android.apk'
+      'https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk'
     );
   });
 });

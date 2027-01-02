@@ -30,9 +30,12 @@ vi.mock('@capgo/capacitor-updater', () => ({
 import {
   checkAndApplyOtaUpdate,
   compareVersions,
+  DEFAULT_APK_DOWNLOAD_URL,
+  DEFAULT_VERSION_MANIFEST_URL,
   getCurrentOtaVersionInfo,
   notifyNativeAppReady,
-  parseRemoteVersionManifest
+  parseRemoteVersionManifest,
+  resolveVersionManifestUrl
 } from '../otaUpdater';
 
 describe('otaUpdater', () => {
@@ -48,25 +51,41 @@ describe('otaUpdater', () => {
     expect(compareVersions('2.0', '1.9.9')).toBe(1);
   });
 
+  it('usa URLs padrão de pesae.apenasgabs.dev e ApenasGabs/pesae com fallback seguro', () => {
+    expect(DEFAULT_VERSION_MANIFEST_URL).toBe('https://pesae.apenasgabs.dev/version.json');
+    expect(DEFAULT_APK_DOWNLOAD_URL).toBe(
+      'https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk'
+    );
+    expect(resolveVersionManifestUrl()).toBe('https://pesae.apenasgabs.dev/version.json');
+  });
+
   it('valida manifesto version.json e rejeita URLs inseguras ou campos ausentes', () => {
     const parsed = parseRemoteVersionManifest({
       webVersion: 'v0.12.0',
-      nativeVersion: '1.0',
-      bundleUrl: 'https://scale.apenasgabs.dev/web-bundle.zip',
-      apkUrl: 'https://github.com/ApenasGabs/smart-scale-pwa/releases/latest/download/SmartScale-android.apk'
+      nativeVersion: '0.30.0',
+      bundleUrl: 'https://pesae.apenasgabs.dev/web-bundle.zip',
+      apkUrl: 'https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk'
     });
 
     expect(parsed).toEqual({
       webVersion: '0.12.0',
-      nativeVersion: '1.0',
-      bundleUrl: 'https://scale.apenasgabs.dev/web-bundle.zip',
-      apkUrl: 'https://github.com/ApenasGabs/smart-scale-pwa/releases/latest/download/SmartScale-android.apk'
+      nativeVersion: '0.30.0',
+      bundleUrl: 'https://pesae.apenasgabs.dev/web-bundle.zip',
+      apkUrl: 'https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk'
     });
+
+    const withFallbackApk = parseRemoteVersionManifest({
+      webVersion: 'v0.12.0',
+      nativeVersion: '0.30.0',
+      bundleUrl: 'https://pesae.apenasgabs.dev/web-bundle.zip',
+      apkUrl: 'http://insecure.example.com/app.apk'
+    });
+    expect(withFallbackApk.apkUrl).toBe(DEFAULT_APK_DOWNLOAD_URL);
 
     expect(() =>
       parseRemoteVersionManifest({
         webVersion: '0.12.0',
-        nativeVersion: '1.0',
+        nativeVersion: '0.30.0',
         bundleUrl: 'http://insecure.example.com/bundle.zip'
       })
     ).toThrow();
@@ -106,8 +125,8 @@ describe('otaUpdater', () => {
       json: async () => ({
         webVersion: '0.12.0',
         nativeVersion: '1.0',
-        bundleUrl: 'https://scale.apenasgabs.dev/web-bundle.zip',
-        apkUrl: 'https://github.com/ApenasGabs/smart-scale-pwa/releases/latest/download/SmartScale-android.apk'
+        bundleUrl: 'https://pesae.apenasgabs.dev/web-bundle.zip',
+        apkUrl: 'https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk'
       })
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -115,7 +134,7 @@ describe('otaUpdater', () => {
     const result = await checkAndApplyOtaUpdate({ autoApply: true });
     expect(result.status).toBe('ready');
     expect(mockDownload).toHaveBeenCalledWith({
-      url: 'https://scale.apenasgabs.dev/web-bundle.zip',
+      url: 'https://pesae.apenasgabs.dev/web-bundle.zip',
       version: '0.12.0'
     });
     expect(mockSet).toHaveBeenCalledWith({ id: 'bundle-2' });
@@ -124,17 +143,17 @@ describe('otaUpdater', () => {
   it('exige atualização de APK quando nativeVersion remota for maior que a instalada', async () => {
     mockIsNativePlatform.mockReturnValue(true);
     mockCurrent.mockResolvedValue({
-      native: '1.0',
+      native: '0.30.0',
       bundle: { id: 'builtin', version: 'builtin' }
     });
 
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
-        webVersion: '0.13.0',
-        nativeVersion: '1.1',
-        bundleUrl: 'https://scale.apenasgabs.dev/web-bundle.zip',
-        apkUrl: 'https://github.com/ApenasGabs/smart-scale-pwa/releases/latest/download/SmartScale-android.apk'
+        webVersion: '0.31.0',
+        nativeVersion: '0.31.0',
+        bundleUrl: 'https://pesae.apenasgabs.dev/web-bundle.zip',
+        apkUrl: 'https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk'
       })
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -142,7 +161,7 @@ describe('otaUpdater', () => {
     const result = await checkAndApplyOtaUpdate();
     expect(result.status).toBe('native-update-required');
     expect(result.apkUrl).toBe(
-      'https://github.com/ApenasGabs/smart-scale-pwa/releases/latest/download/SmartScale-android.apk'
+      'https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk'
     );
     expect(mockDownload).not.toHaveBeenCalled();
     expect(mockSet).not.toHaveBeenCalled();
@@ -182,8 +201,8 @@ describe('otaUpdater', () => {
     expect(manifest).toEqual({
       webVersion: '0.12.0',
       nativeVersion: '1.0',
-      bundleUrl: 'https://scale.apenasgabs.dev/web-bundle.zip',
-      apkUrl: 'https://github.com/ApenasGabs/smart-scale-pwa/releases/latest/download/SmartScale-android.apk'
+      bundleUrl: 'https://pesae.apenasgabs.dev/web-bundle.zip',
+      apkUrl: 'https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk'
     });
   });
 });

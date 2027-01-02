@@ -3,7 +3,14 @@ export declare const DEFAULT_APK_URL: string;
 
 export declare function normalizeVersion(raw: string): string;
 export declare function extractNativeVersionFromGradle(gradleContent: string): string;
+export declare function computeAndroidVersionCode(rawVersion: string): number;
 export declare function resolveWebVersion(options?: {
+  rootDir?: string;
+  explicitVersion?: string;
+  env?: Record<string, string | undefined>;
+  gitRunner?: (args: string[], cwd: string) => string;
+}): string;
+export declare function resolveNativeVersion(options?: {
   rootDir?: string;
   explicitVersion?: string;
   env?: Record<string, string | undefined>;

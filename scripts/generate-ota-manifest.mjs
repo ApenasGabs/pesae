@@ -4,9 +4,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 
-export const DEFAULT_BUNDLE_URL = 'https://scale.apenasgabs.dev/web-bundle.zip';
+export const DEFAULT_BUNDLE_URL = 'https://pesae.apenasgabs.dev/web-bundle.zip';
 export const DEFAULT_APK_URL =
-  'https://github.com/ApenasGabs/smart-scale-pwa/releases/latest/download/SmartScale-android.apk';
+  'https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk';
 
 const EXCLUDED_BUNDLE_FILES = new Set([
   'web-bundle.zip',
@@ -19,11 +19,38 @@ export const normalizeVersion = (raw) =>
   String(raw).trim().replace(/^v/i, '');
 
 export const extractNativeVersionFromGradle = (gradleContent) => {
-  const match = /versionName\s+["']([^"']+)["']/.exec(gradleContent);
-  if (!match?.[1]) {
-    throw new Error('Could not find versionName in android/app/build.gradle');
+  const literalMatch = /versionName\s+["']([^"']+)["']/.exec(gradleContent);
+  if (literalMatch?.[1]) {
+    return normalizeVersion(literalMatch[1]);
   }
-  return normalizeVersion(match[1]);
+  const defaultMatch = /defaultVersionName\s*=\s*["']([^"']+)["']/.exec(gradleContent);
+  if (defaultMatch?.[1]) {
+    return normalizeVersion(defaultMatch[1]);
+  }
+  throw new Error('Could not find versionName in android/app/build.gradle');
+};
+
+export const computeAndroidVersionCode = (rawVersion) => {
+  const normalized = normalizeVersion(rawVersion || '');
+  const core = normalized.split('-')[0];
+  const parts = core.split('.').map((part) => {
+    const parsed = Number.parseInt(part, 10);
+    return Number.isNaN(parsed) || parsed < 0 ? 0 : parsed;
+  });
+  const [major = 0, minor = 0, patch = 0] = parts;
+  return Math.max(1, major * 1000000 + minor * 1000 + patch);
+};
+
+const readPackageVersion = (rootDir) => {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+    if (pkg?.version) {
+      return normalizeVersion(pkg.version);
+    }
+  } catch {
+    // Fallback to default version if package.json is unavailable
+  }
+  return '0.30.0';
 };
 
 const runGitSafe = (args, cwd) => {
@@ -59,15 +86,7 @@ export const resolveWebVersion = ({
     return normalizeVersion(fromTag);
   }
 
-  let pkgVersion = '1.0.0';
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
-    if (pkg?.version) {
-      pkgVersion = normalizeVersion(pkg.version);
-    }
-  } catch {
-    // Fallback to default version if package.json is unavailable
-  }
+  const pkgVersion = readPackageVersion(rootDir);
 
   const commitSha =
     (env?.CF_PAGES_COMMIT_SHA || env?.GITHUB_SHA || gitRunner(['rev-parse', '--short=7', 'HEAD'], rootDir) || '')
@@ -75,6 +94,36 @@ export const resolveWebVersion = ({
       .slice(0, 7);
 
   return commitSha ? `${pkgVersion}-${commitSha}` : pkgVersion;
+};
+
+export const resolveNativeVersion = ({
+  rootDir = process.cwd(),
+  explicitVersion = '',
+  env = process.env,
+  gitRunner = runGitSafe
+} = {}) => {
+  const fromExplicit = explicitVersion ? normalizeVersion(explicitVersion) : '';
+  if (fromExplicit) return fromExplicit;
+
+  const fromEnvRaw = env?.APP_VERSION_NAME || env?.VITE_APP_VERSION || '';
+  const fromEnv = fromEnvRaw ? normalizeVersion(fromEnvRaw) : '';
+  if (fromEnv) return fromEnv;
+
+  const fromTag = gitRunner(['describe', '--tags', '--abbrev=0'], rootDir);
+  if (fromTag) {
+    return normalizeVersion(fromTag);
+  }
+
+  const gradlePath = path.join(rootDir, 'android/app/build.gradle');
+  if (fs.existsSync(gradlePath)) {
+    try {
+      return extractNativeVersionFromGradle(fs.readFileSync(gradlePath, 'utf8'));
+    } catch {
+      // Fallback to package.json version below
+    }
+  }
+
+  return readPackageVersion(rootDir);
 };
 
 export const buildOtaManifest = ({
@@ -275,9 +324,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const rootDir = process.cwd();
   const cli = parseCliArgs(process.argv.slice(2));
 
-  const gradlePath = path.join(rootDir, 'android/app/build.gradle');
-  const nativeVersion =
-    cli.nativeVersion || extractNativeVersionFromGradle(fs.readFileSync(gradlePath, 'utf8'));
+  const nativeVersion = resolveNativeVersion({
+    rootDir,
+    explicitVersion: cli.nativeVersion
+  });
   const webVersion = resolveWebVersion({
     rootDir,
     explicitVersion: cli.webVersion
