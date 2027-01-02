@@ -123,7 +123,7 @@ export const TrendChartModal: React.FC<TrendChartModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl bg-surface glass-surface border border-border rounded-t-3xl sm:rounded-3xl max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl"
+        className="w-full max-w-2xl bg-surface glass-surface border border-border rounded-t-3xl sm:rounded-3xl max-h-[min(90dvh,100%)] flex flex-col overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

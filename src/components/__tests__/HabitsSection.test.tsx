@@ -163,7 +163,7 @@ describe('HabitsSection & QuickActionSheet (APE-973)', () => {
       expect(html).toContain('bg-scrim/50 dark:bg-scrim/65');
       expect(html).not.toContain('backdrop-blur-sm');
       expect(html).toContain('text-text-primary');
-      expect(html).toContain('max-h-[90dvh]');
+      expect(html).toContain('max-h-[min(90dvh,100%)]');
       expect(html).toContain('min-h-[44px]');
       expect(html).toContain('leading-snug');
       expect(html).not.toContain('text-base font-bold text-text-primary truncate');

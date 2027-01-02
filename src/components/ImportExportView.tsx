@@ -84,7 +84,7 @@ export const ImportExportView: React.FC<ImportExportViewProps> = ({
 
   return (
     <div
-      className="min-h-screen bg-bg-app text-text-primary py-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] animate-fade-in"
+      className="min-h-screen bg-bg-app text-text-primary py-4 pb-[calc(2rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] animate-fade-in"
       data-testid="import-export-view"
     >
       <PageContainer maxWidth="xl" className="space-y-6">

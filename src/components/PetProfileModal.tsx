@@ -182,7 +182,7 @@ export const PetProfileModal: React.FC<PetProfileModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden bg-surface glass-surface border border-border rounded-3xl shadow-2xl"
+        className="relative w-full max-w-lg max-h-[min(90dvh,100%)] flex flex-col overflow-hidden bg-surface glass-surface border border-border rounded-3xl shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div

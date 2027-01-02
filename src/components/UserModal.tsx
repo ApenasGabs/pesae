@@ -169,7 +169,7 @@ export const UserModal: React.FC<UserModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-lg bg-surface glass-surface border border-border rounded-3xl shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden"
+        className="relative w-full max-w-lg bg-surface glass-surface border border-border rounded-3xl shadow-2xl max-h-[min(90dvh,100%)] flex flex-col overflow-hidden"
         data-testid="user-modal-dialog"
       >
         <div className="shrink-0 flex items-center justify-between px-5 pt-4 pb-3 border-b border-border">

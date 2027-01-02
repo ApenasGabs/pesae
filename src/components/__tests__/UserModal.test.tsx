@@ -47,7 +47,7 @@ describe('UserModal (Nova UI + Mobile 360x680)', () => {
     expect(html).toContain('bg-scrim/50 dark:bg-scrim/65');
     expect(html).not.toContain('backdrop-blur-sm');
     expect(html).toContain('border-border');
-    expect(html).toContain('max-h-[90dvh]');
+    expect(html).toContain('max-h-[min(90dvh,100%)]');
     expect(html).toContain('flex flex-col');
     expect(html).toContain('data-testid="user-modal-footer"');
     expect(html).toContain('env(safe-area-inset-bottom)');

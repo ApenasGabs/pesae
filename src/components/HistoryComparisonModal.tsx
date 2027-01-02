@@ -54,7 +54,7 @@ export const HistoryComparisonModal: React.FC<HistoryComparisonModalProps> = ({
       aria-labelledby="history-comparison-title"
       data-testid="history-comparison-modal"
     >
-      <div className="w-full sm:max-w-2xl max-h-[90dvh] flex flex-col bg-surface glass-surface border border-border rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
+      <div className="w-full sm:max-w-2xl max-h-[min(90dvh,100%)] flex flex-col bg-surface glass-surface border border-border rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">

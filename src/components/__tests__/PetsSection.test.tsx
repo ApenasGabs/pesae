@@ -123,7 +123,7 @@ describe('Pets UI (PetsSection, PetProfileModal & QuickActionSheet)', () => {
     expect(profileHtml).not.toContain('.ics');
     expect(profileHtml).toContain('data-testid="pet-profile-modal-header"');
     expect(profileHtml).toContain('data-testid="pet-profile-modal-footer"');
-    expect(profileHtml).toContain('max-h-[90dvh]');
+    expect(profileHtml).toContain('max-h-[min(90dvh,100%)]');
     expect(profileHtml).toContain('flex flex-col');
     expect(profileHtml).toContain('env(safe-area-inset-bottom)');
     expect(profileHtml).toContain('bg-surface glass-surface');

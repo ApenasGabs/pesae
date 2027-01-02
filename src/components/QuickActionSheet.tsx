@@ -37,7 +37,7 @@ export const QuickActionSheet: React.FC<QuickActionSheetProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-surface border border-border rounded-t-3xl sm:rounded-3xl p-4 pb-[calc(1.5rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-6 space-y-4"
+        className="w-full max-w-md max-h-[min(90dvh,100%)] overflow-y-auto bg-surface border border-border rounded-t-3xl sm:rounded-3xl p-4 pb-[calc(1.5rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-6 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-10 h-1 bg-border rounded-full mx-auto" aria-hidden="true" />

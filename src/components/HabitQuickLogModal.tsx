@@ -209,7 +209,7 @@ export const HabitQuickLogModal: React.FC<HabitQuickLogModalProps> = ({
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md bg-surface glass-surface border border-border rounded-t-3xl sm:rounded-3xl max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl"
+        className="w-full max-w-md bg-surface glass-surface border border-border rounded-t-3xl sm:rounded-3xl max-h-[min(90dvh,100%)] flex flex-col overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="shrink-0 flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-border">
