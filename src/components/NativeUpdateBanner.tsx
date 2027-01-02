@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Download, ExternalLink, Smartphone, X } from 'lucide-react';
-import { DEFAULT_APK_DOWNLOAD_URL, OtaCheckResult } from '../services/otaUpdater';
+import { OtaCheckResult, resolveApkDownloadUrl } from '../services/otaUpdater';
 
 interface NativeUpdateBannerProps {
   otaResult: OtaCheckResult | null;
@@ -13,7 +13,7 @@ export const NativeUpdateBanner: React.FC<NativeUpdateBannerProps> = ({ otaResul
     return null;
   }
 
-  const apkUrl = otaResult.apkUrl || otaResult.remote?.apkUrl || DEFAULT_APK_DOWNLOAD_URL;
+  const apkUrl = resolveApkDownloadUrl(otaResult);
   const nextNativeVersion = otaResult.remote?.nativeVersion;
 
   return (

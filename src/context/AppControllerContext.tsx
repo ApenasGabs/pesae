@@ -39,10 +39,12 @@ import { isNativeCapacitor } from '../services/googleOAuth';
 import { syncReminderNotifications } from '../services/notifications';
 import {
   checkAndApplyOtaUpdate,
+  fetchRemoteVersionManifest,
   getCurrentOtaVersionInfo,
   OtaCheckResult,
   OtaUpdateStatus,
-  OtaVersionInfo
+  OtaVersionInfo,
+  resolveVersionManifestUrl
 } from '../services/otaUpdater';
 import { HabitModalMode } from '../components/HabitQuickLogModal';
 import {
@@ -350,7 +352,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
     setOtaVersionInfo(result.current);
     setOtaStatus(result.status);
-    setOtaResult(result);
+    setOtaResult((prev) =>
+      result.apkUrl || result.remote
+        ? result
+        : {
+            ...result,
+            ...(prev?.remote ? { remote: prev.remote } : {}),
+            ...(prev?.apkUrl ? { apkUrl: prev.apkUrl } : {})
+          }
+    );
   };
 
   useEffect(() => {
@@ -370,6 +380,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setOtaVersionInfo(result.current);
         setOtaStatus(result.status);
         setOtaResult(result);
+      } else if (import.meta.env.PROD && typeof fetch === 'function') {
+        try {
+          const manifestUrl = import.meta.env.VITE_OTA_VERSION_URL
+            ? resolveVersionManifestUrl()
+            : '/version.json';
+          const remote = await fetchRemoteVersionManifest(manifestUrl);
+          if (!active) return;
+          setOtaResult((prev) =>
+            prev ?? {
+              status: 'unsupported',
+              current: info,
+              remote,
+              apkUrl: remote.apkUrl
+            }
+          );
+        } catch {
+          // Offline ou version.json indisponível no ambiente atual: mantém fallback padrão
+        }
       }
     })();
     return () => {

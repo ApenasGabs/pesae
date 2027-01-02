@@ -91,6 +91,69 @@ describe('ProfileSettingsView e Perfil › Balança (APE-2244 / APE-972)', () =>
     expect(html).toContain('Google Sheets');
     expect(html).toContain('Aparência');
     expect(html).toContain('Sobre e privacidade');
+    expect(html).toContain('Instalar app Android (APK)');
+    expect(html).toContain('data-testid="profile-row-install-apk"');
+    expect(html).toContain(
+      'href="https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk"'
+    );
+  });
+
+  it('oculta o atalho Instalar app Android (APK) na lista principal do Perfil quando rodando no APK nativo e respeita apkUrl do version.json no PWA', () => {
+    const nativeHtml = renderToStaticMarkup(
+      <ProfileSettingsView
+        user={userA}
+        users={[userA, userB]}
+        records={records}
+        settings={settingsLbFt}
+        otaVersionInfo={{
+          isNative: true,
+          webVersion: '0.31.1',
+          nativeVersion: '0.31.1',
+          bundleId: 'builtin'
+        }}
+        onEditActiveProfile={noop}
+        onAddFamilyMember={noop}
+        onSelectUser={noop}
+        onDeleteUser={noop}
+        onUpdateSettings={noop}
+      />
+    );
+    expect(nativeHtml).not.toContain('Instalar app Android (APK)');
+    expect(nativeHtml).not.toContain('profile-row-install-apk');
+
+    const customApkUrl =
+      'https://github.com/ApenasGabs/pesae/releases/download/v0.31.1/SmartScale-android.apk';
+    const webCustomManifestHtml = renderToStaticMarkup(
+      <ProfileSettingsView
+        user={userA}
+        users={[userA, userB]}
+        records={records}
+        settings={settingsLbFt}
+        otaVersionInfo={{
+          isNative: false,
+          webVersion: '0.31.1',
+          nativeVersion: null,
+          bundleId: null
+        }}
+        otaResult={{
+          status: 'unsupported',
+          current: {
+            isNative: false,
+            webVersion: '0.31.1',
+            nativeVersion: null,
+            bundleId: null
+          },
+          apkUrl: customApkUrl
+        }}
+        onEditActiveProfile={noop}
+        onAddFamilyMember={noop}
+        onSelectUser={noop}
+        onDeleteUser={noop}
+        onUpdateSettings={noop}
+      />
+    );
+    expect(webCustomManifestHtml).toContain('Instalar app Android (APK)');
+    expect(webCustomManifestHtml).toContain(`href="${customApkUrl}"`);
   });
 
   it('renderiza subtela Perfil › Balança com Parear GATT, Simular pesagem, Inspetor BLE e aviso do scanner', () => {
@@ -232,7 +295,14 @@ describe('ProfileSettingsView e Perfil › Balança (APE-2244 / APE-972)', () =>
     expect(aboutHtml).toContain('Versão e atualizações');
     expect(aboutHtml).toContain('Privacidade em primeiro lugar');
     expect(aboutHtml).toContain('Verificar atualizações');
-    expect(aboutHtml).not.toContain('Baixar APK');
+    expect(aboutHtml).toContain('Baixar APK');
+    expect(aboutHtml).toContain('data-testid="about-download-apk-link"');
+    expect(aboutHtml).toContain(
+      'href="https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk"'
+    );
+    expect(aboutHtml).toContain('data-testid="about-apk-releases-link"');
+    expect(aboutHtml).toContain('href="https://github.com/ApenasGabs/pesae/releases/latest"');
+    expect(aboutHtml).toMatch(/data-testid="about-apk-releases-link"[^>]*min-h-\[44px\]|min-h-\[44px\][^>]*data-testid="about-apk-releases-link"/);
 
     const alignedNativeHtml = renderToStaticMarkup(
       <ProfileSettingsView

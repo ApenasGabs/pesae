@@ -33,6 +33,8 @@ import {
   Check,
   ChevronRight,
   Cloud,
+  Download,
+  ExternalLink,
   FileSpreadsheet,
   Info,
   LucideIcon,
@@ -49,12 +51,14 @@ import {
   UserCog,
   Users
 } from 'lucide-react';
+import { ANDROID_APK_RELEASES_URL } from '../services/bluetooth';
 import {
   getBuiltInWebVersion,
   normalizeVersionString,
   OtaCheckResult,
   OtaUpdateStatus,
-  OtaVersionInfo
+  OtaVersionInfo,
+  resolveApkDownloadUrl
 } from '../services/otaUpdater';
 
 export type ProfileSubView = 'main' | 'scale' | 'pets' | 'switcher' | 'reminders' | 'appearance' | 'about';
@@ -201,6 +205,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
     ? normalizeVersionString(nativeVersion).split('-')[0] || nativeVersion
     : null;
   const isNative = otaVersionInfo?.isNative ?? false;
+  const apkDownloadUrl = resolveApkDownloadUrl(otaResult);
   const hasDistinctNativeVersion = Boolean(
     isNative && displayNativeVersion && displayNativeVersion !== displayVersion
   );
@@ -757,6 +762,32 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                 <RefreshCw className={`w-4 h-4 ${isCheckingUpdates ? 'animate-spin' : ''}`} />
                 Verificar atualizações
               </button>
+              <a
+                href={apkDownloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                download
+                data-testid="about-download-apk-link"
+                className="min-h-[44px] px-4 rounded-xl bg-bg-app border border-border text-text-primary text-sm font-semibold inline-flex items-center gap-2 hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+                Baixar APK
+                <ExternalLink className="w-3.5 h-3.5 text-text-muted" aria-hidden="true" />
+              </a>
+            </div>
+
+            <div className="pt-1 -mb-2 border-t border-border flex items-center justify-between gap-2 text-xs text-text-muted">
+              <span>Distribuído via GitHub Releases</span>
+              <a
+                href={ANDROID_APK_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="about-apk-releases-link"
+                className="min-h-[44px] px-2 -mr-2 inline-flex items-center gap-1 shrink-0 font-semibold text-brand dark:text-text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded"
+              >
+                Ver releases
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
             </div>
           </div>
         </section>
@@ -933,6 +964,30 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
             <ChevronRight className="w-5 h-5 text-text-muted shrink-0" strokeWidth={2} />
           </button>
         ))}
+
+        {!isNative && (
+          <a
+            href={apkDownloadUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            download
+            data-testid="profile-row-install-apk"
+            className="w-full min-h-[72px] py-3 flex items-center gap-3.5 text-left hover:bg-surface/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:rounded-lg"
+          >
+            <div className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-brand-tint text-brand dark:text-text-primary flex items-center justify-center shrink-0">
+              <Download className="w-5 h-5" strokeWidth={2} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-base font-semibold text-text-primary truncate">
+                Instalar app Android (APK)
+              </p>
+              <p className="text-sm font-medium text-text-muted truncate">
+                Download direto da última versão no GitHub
+              </p>
+            </div>
+            <ExternalLink className="w-4 h-4 text-text-muted shrink-0" strokeWidth={2} aria-hidden="true" />
+          </a>
+        )}
       </nav>
     </div>
   );
