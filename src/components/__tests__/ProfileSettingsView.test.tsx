@@ -234,6 +234,53 @@ describe('ProfileSettingsView e Perfil › Balança (APE-2244 / APE-972)', () =>
     expect(aboutHtml).toContain('Verificar atualizações');
     expect(aboutHtml).not.toContain('Baixar APK');
 
+    const alignedNativeHtml = renderToStaticMarkup(
+      <ProfileSettingsView
+        user={userA}
+        users={[userA]}
+        records={records}
+        settings={settingsLbFt}
+        initialSubView="about"
+        otaVersionInfo={{
+          isNative: true,
+          webVersion: '0.30.1',
+          nativeVersion: '0.30.1',
+          bundleId: 'builtin'
+        }}
+        onEditActiveProfile={noop}
+        onAddFamilyMember={noop}
+        onSelectUser={noop}
+        onDeleteUser={noop}
+        onUpdateSettings={noop}
+      />
+    );
+    expect(alignedNativeHtml).toContain('data-testid="about-app-version">0.30.1<');
+    expect(alignedNativeHtml).not.toContain('App Android');
+
+    const divergedNativeHtml = renderToStaticMarkup(
+      <ProfileSettingsView
+        user={userA}
+        users={[userA]}
+        records={records}
+        settings={settingsLbFt}
+        initialSubView="about"
+        otaVersionInfo={{
+          isNative: true,
+          webVersion: '0.30.2-abc1234',
+          nativeVersion: '0.30.1',
+          bundleId: 'bundle-2'
+        }}
+        onEditActiveProfile={noop}
+        onAddFamilyMember={noop}
+        onSelectUser={noop}
+        onDeleteUser={noop}
+        onUpdateSettings={noop}
+      />
+    );
+    expect(divergedNativeHtml).toContain('data-testid="about-app-version">0.30.2<');
+    expect(divergedNativeHtml).toContain('App Android');
+    expect(divergedNativeHtml).toContain('data-testid="about-native-version">0.30.1<');
+
     const appearanceChartHtml = renderToStaticMarkup(
       <ProfileSettingsView
         user={userA}

@@ -51,6 +51,7 @@ import {
 } from 'lucide-react';
 import {
   getBuiltInWebVersion,
+  normalizeVersionString,
   OtaCheckResult,
   OtaUpdateStatus,
   OtaVersionInfo
@@ -194,9 +195,15 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
     reminders
   } = settings;
   const webVersion = otaVersionInfo?.webVersion ?? getBuiltInWebVersion();
-  const displayVersion = webVersion.split('-')[0] || webVersion;
+  const displayVersion = normalizeVersionString(webVersion).split('-')[0] || webVersion;
   const nativeVersion = otaVersionInfo?.nativeVersion ?? null;
+  const displayNativeVersion = nativeVersion
+    ? normalizeVersionString(nativeVersion).split('-')[0] || nativeVersion
+    : null;
   const isNative = otaVersionInfo?.isNative ?? false;
+  const hasDistinctNativeVersion = Boolean(
+    isNative && displayNativeVersion && displayNativeVersion !== displayVersion
+  );
   const isCheckingUpdates = otaStatus === 'checking' || otaStatus === 'downloading';
   const daysManaging = getDaysManagingWeight(user, records);
   const ageYears = calculateAgeYears(user.birthDate);
@@ -721,14 +728,18 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
           <div className="pt-3 border-t border-border space-y-3">
             <div className="flex items-center justify-between text-sm">
               <span className="text-text-secondary font-medium">Versão</span>
-              <span className="font-semibold text-text-primary">{displayVersion}</span>
+              <span className="font-semibold text-text-primary" data-testid="about-app-version">
+                {displayVersion}
+              </span>
             </div>
-            {isNative && nativeVersion && (
+            {hasDistinctNativeVersion && (
               <div className="flex items-center justify-between text-sm">
                 <span className="text-text-secondary font-medium flex items-center gap-1.5">
                   <Smartphone className="w-4 h-4" /> App Android
                 </span>
-                <span className="font-semibold text-text-primary">{nativeVersion}</span>
+                <span className="font-semibold text-text-primary" data-testid="about-native-version">
+                  {displayNativeVersion}
+                </span>
               </div>
             )}
 

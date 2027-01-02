@@ -1,9 +1,9 @@
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 
-export const DEFAULT_VERSION_MANIFEST_URL = 'https://scale.apenasgabs.dev/version.json';
+export const DEFAULT_VERSION_MANIFEST_URL = 'https://pesae.apenasgabs.dev/version.json';
 export const DEFAULT_APK_DOWNLOAD_URL =
-  'https://github.com/ApenasGabs/smart-scale-pwa/releases/latest/download/SmartScale-android.apk';
+  'https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk';
 
 export interface RemoteVersionManifest {
   webVersion: string;
@@ -46,7 +46,7 @@ export const normalizeVersionString = (version: string): string =>
 export const getBuiltInWebVersion = (): string => {
   // Exact static access is required so Vite `define` replaces VITE_APP_VERSION at build time
   const envVersion = normalizeEnvValue(import.meta.env.VITE_APP_VERSION);
-  return envVersion ? normalizeVersionString(envVersion) : '1.0.0';
+  return envVersion ? normalizeVersionString(envVersion) : '0.30.0';
 };
 
 export const resolveVersionManifestUrl = (): string => {
