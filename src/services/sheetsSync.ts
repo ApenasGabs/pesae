@@ -5,10 +5,17 @@ import {
   Gender,
   HeightUnit,
   MeasurementRecord,
+  PetProfile,
+  PetSpecies,
+  PetWeightRecord,
   ProfileConflictResolver,
   ReminderPreferences,
   RemoteSheetMeasurementDeleteRef,
   RemoteSheetMeasurementRow,
+  RemoteSheetPetDeleteRef,
+  RemoteSheetPetMeasurementDeleteRef,
+  RemoteSheetPetMeasurementRow,
+  RemoteSheetPetRow,
   RemoteSheetPreferenceRow,
   RemoteSheetProfileRow,
   SyncConfig,
@@ -36,6 +43,11 @@ import {
   parseOptionalNumber,
   parseRowTimestamp
 } from './storage';
+import {
+  PetStorageService,
+  getDefaultPetEmoji,
+  normalizePetReminder
+} from './petStorage';
 import {
   GoogleOAuthTokenState,
   connectGoogleOAuth as startGoogleOAuth,
@@ -88,7 +100,7 @@ const writeBooleanLocalPref = (key: string, value: boolean): void => {
 
 export const getSheetsUiPreferences = (): SheetsUiPreferences => ({
   includeMetrics: readBooleanLocalPref(SHEETS_UI_PREF_KEYS.INCLUDE_METRICS, true),
-  includePets: readBooleanLocalPref(SHEETS_UI_PREF_KEYS.INCLUDE_PETS, false)
+  includePets: readBooleanLocalPref(SHEETS_UI_PREF_KEYS.INCLUDE_PETS, true)
 });
 
 export const saveSheetsUiPreferences = (
@@ -284,9 +296,15 @@ interface AppsScriptResponseEnvelope {
   pushedProfiles?: number;
   pushedPreferences?: number;
   deletedMeasurements?: number;
+  pushedPets?: number;
+  pushedPetMeasurements?: number;
+  deletedPets?: number;
+  deletedPetMeasurements?: number;
   measurements?: RemoteSheetMeasurementRow[];
   profiles?: RemoteSheetProfileRow[];
   preferences?: RemoteSheetPreferenceRow[];
+  pets?: RemoteSheetPetRow[];
+  petMeasurements?: RemoteSheetPetMeasurementRow[];
 }
 
 const postToAppsScript = async (
@@ -369,17 +387,29 @@ export class AppsScriptSyncProvider implements SyncProvider {
   async push(config: SyncConfig, payload: SyncPushPayload): Promise<SyncPushResult> {
     const preferences = payload.preferences ?? [];
     const deletedMeasurements = payload.deletedMeasurements ?? [];
+    const pets = payload.pets ?? [];
+    const petMeasurements = payload.petMeasurements ?? [];
+    const deletedPets = payload.deletedPets ?? [];
+    const deletedPetMeasurements = payload.deletedPetMeasurements ?? [];
     if (
       payload.measurements.length === 0 &&
       payload.profiles.length === 0 &&
       preferences.length === 0 &&
-      deletedMeasurements.length === 0
+      deletedMeasurements.length === 0 &&
+      pets.length === 0 &&
+      petMeasurements.length === 0 &&
+      deletedPets.length === 0 &&
+      deletedPetMeasurements.length === 0
     ) {
       return {
         pushedMeasurements: 0,
         pushedProfiles: 0,
         pushedPreferences: 0,
-        deletedMeasurements: 0
+        deletedMeasurements: 0,
+        pushedPets: 0,
+        pushedPetMeasurements: 0,
+        deletedPets: 0,
+        deletedPetMeasurements: 0
       };
     }
 
@@ -390,7 +420,11 @@ export class AppsScriptSyncProvider implements SyncProvider {
         measurements: payload.measurements,
         profiles: payload.profiles,
         ...(preferences.length > 0 ? { preferences } : {}),
-        ...(deletedMeasurements.length > 0 ? { deletedMeasurements } : {})
+        ...(deletedMeasurements.length > 0 ? { deletedMeasurements } : {}),
+        ...(pets.length > 0 ? { pets } : {}),
+        ...(petMeasurements.length > 0 ? { petMeasurements } : {}),
+        ...(deletedPets.length > 0 ? { deletedPets } : {}),
+        ...(deletedPetMeasurements.length > 0 ? { deletedPetMeasurements } : {})
       },
       this.timeoutMs
     );
@@ -407,7 +441,17 @@ export class AppsScriptSyncProvider implements SyncProvider {
       deletedMeasurements:
         typeof res.deletedMeasurements === 'number'
           ? res.deletedMeasurements
-          : deletedMeasurements.length
+          : deletedMeasurements.length,
+      pushedPets: typeof res.pushedPets === 'number' ? res.pushedPets : pets.length,
+      pushedPetMeasurements:
+        typeof res.pushedPetMeasurements === 'number'
+          ? res.pushedPetMeasurements
+          : petMeasurements.length,
+      deletedPets: typeof res.deletedPets === 'number' ? res.deletedPets : deletedPets.length,
+      deletedPetMeasurements:
+        typeof res.deletedPetMeasurements === 'number'
+          ? res.deletedPetMeasurements
+          : deletedPetMeasurements.length
     };
   }
 
@@ -416,7 +460,9 @@ export class AppsScriptSyncProvider implements SyncProvider {
     return {
       measurements: Array.isArray(res.measurements) ? res.measurements : [],
       profiles: Array.isArray(res.profiles) ? res.profiles : [],
-      preferences: Array.isArray(res.preferences) ? res.preferences : []
+      preferences: Array.isArray(res.preferences) ? res.preferences : [],
+      pets: Array.isArray(res.pets) ? res.pets : [],
+      petMeasurements: Array.isArray(res.petMeasurements) ? res.petMeasurements : []
     };
   }
 }
@@ -540,17 +586,29 @@ export class ServiceAccountSyncProvider implements SyncProvider {
   async push(config: SyncConfig, payload: SyncPushPayload): Promise<SyncPushResult> {
     const preferences = payload.preferences ?? [];
     const deletedMeasurements = payload.deletedMeasurements ?? [];
+    const pets = payload.pets ?? [];
+    const petMeasurements = payload.petMeasurements ?? [];
+    const deletedPets = payload.deletedPets ?? [];
+    const deletedPetMeasurements = payload.deletedPetMeasurements ?? [];
     if (
       payload.measurements.length === 0 &&
       payload.profiles.length === 0 &&
       preferences.length === 0 &&
-      deletedMeasurements.length === 0
+      deletedMeasurements.length === 0 &&
+      pets.length === 0 &&
+      petMeasurements.length === 0 &&
+      deletedPets.length === 0 &&
+      deletedPetMeasurements.length === 0
     ) {
       return {
         pushedMeasurements: 0,
         pushedProfiles: 0,
         pushedPreferences: 0,
-        deletedMeasurements: 0
+        deletedMeasurements: 0,
+        pushedPets: 0,
+        pushedPetMeasurements: 0,
+        deletedPets: 0,
+        deletedPetMeasurements: 0
       };
     }
 
@@ -561,7 +619,11 @@ export class ServiceAccountSyncProvider implements SyncProvider {
         measurements: payload.measurements,
         profiles: payload.profiles,
         ...(preferences.length > 0 ? { preferences } : {}),
-        ...(deletedMeasurements.length > 0 ? { deletedMeasurements } : {})
+        ...(deletedMeasurements.length > 0 ? { deletedMeasurements } : {}),
+        ...(pets.length > 0 ? { pets } : {}),
+        ...(petMeasurements.length > 0 ? { petMeasurements } : {}),
+        ...(deletedPets.length > 0 ? { deletedPets } : {}),
+        ...(deletedPetMeasurements.length > 0 ? { deletedPetMeasurements } : {})
       },
       this.timeoutMs
     );
@@ -578,7 +640,17 @@ export class ServiceAccountSyncProvider implements SyncProvider {
       deletedMeasurements:
         typeof res.deletedMeasurements === 'number'
           ? res.deletedMeasurements
-          : deletedMeasurements.length
+          : deletedMeasurements.length,
+      pushedPets: typeof res.pushedPets === 'number' ? res.pushedPets : pets.length,
+      pushedPetMeasurements:
+        typeof res.pushedPetMeasurements === 'number'
+          ? res.pushedPetMeasurements
+          : petMeasurements.length,
+      deletedPets: typeof res.deletedPets === 'number' ? res.deletedPets : deletedPets.length,
+      deletedPetMeasurements:
+        typeof res.deletedPetMeasurements === 'number'
+          ? res.deletedPetMeasurements
+          : deletedPetMeasurements.length
     };
   }
 
@@ -587,7 +659,9 @@ export class ServiceAccountSyncProvider implements SyncProvider {
     return {
       measurements: Array.isArray(res.measurements) ? res.measurements : [],
       profiles: Array.isArray(res.profiles) ? res.profiles : [],
-      preferences: Array.isArray(res.preferences) ? res.preferences : []
+      preferences: Array.isArray(res.preferences) ? res.preferences : [],
+      pets: Array.isArray(res.pets) ? res.pets : [],
+      petMeasurements: Array.isArray(res.petMeasurements) ? res.petMeasurements : []
     };
   }
 }
@@ -985,6 +1059,159 @@ export const sheetRowsToPreferences = (
 export const buildMeasurementUserTimestampKey = (userId: string, timestamp: string): string =>
   `${userId}::${getTimestampDedupKey(timestamp)}`;
 
+export const buildPetMeasurementTimestampKey = (petId: string, timestamp: string): string =>
+  `${petId}::${getTimestampDedupKey(timestamp)}`;
+
+const isValidPetSpecies = (value: unknown): value is PetSpecies =>
+  value === 'dog' || value === 'cat' || value === 'other';
+
+const parseRemotePetReminder = (raw: unknown): PetProfile['reminder'] => {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return normalizePetReminder(raw as Partial<PetProfile['reminder']>);
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return normalizePetReminder(parsed as Partial<PetProfile['reminder']>);
+      }
+    } catch {
+      return normalizePetReminder();
+    }
+  }
+  return normalizePetReminder();
+};
+
+export const petToSheetRow = (pet: PetProfile): RemoteSheetPetRow => ({
+  id: pet.id,
+  name: pet.name,
+  species: pet.species,
+  breed: pet.breed ?? '',
+  birth_date: pet.birthDate ?? '',
+  target_weight_kg: pet.targetWeightKg ?? '',
+  avatar_emoji: pet.avatarEmoji ?? '',
+  notes: pet.notes ?? '',
+  reminder_json: JSON.stringify(normalizePetReminder(pet.reminder)),
+  created_at: pet.createdAt
+});
+
+export const sheetRowToPet = (row: RemoteSheetPetRow): PetProfile | null => {
+  const id = typeof row.id === 'string' ? row.id.trim() : '';
+  const name = typeof row.name === 'string' ? row.name.trim() : '';
+  if (!id || !name) return null;
+
+  const species: PetSpecies = isValidPetSpecies(row.species) ? row.species : 'dog';
+  const breed = typeof row.breed === 'string' && row.breed.trim() ? row.breed.trim() : undefined;
+  const birthDateRaw = typeof row.birth_date === 'string' ? row.birth_date.trim() : '';
+  const birthDate = /^\d{4}-\d{2}-\d{2}/.test(birthDateRaw)
+    ? birthDateRaw.slice(0, 10)
+    : undefined;
+  const targetWeight = parseOptionalNumber(row.target_weight_kg);
+  const avatarEmoji =
+    typeof row.avatar_emoji === 'string' && row.avatar_emoji.trim()
+      ? row.avatar_emoji.trim()
+      : getDefaultPetEmoji(species);
+  const notes = typeof row.notes === 'string' && row.notes.trim() ? row.notes.trim() : undefined;
+  const createdAtRaw = typeof row.created_at === 'string' ? row.created_at.trim() : '';
+  const createdAt =
+    createdAtRaw && Number.isFinite(Date.parse(createdAtRaw))
+      ? new Date(createdAtRaw).toISOString()
+      : new Date().toISOString();
+
+  return {
+    id,
+    name,
+    species,
+    ...(breed ? { breed } : {}),
+    ...(birthDate ? { birthDate } : {}),
+    ...(targetWeight !== undefined && targetWeight > 0
+      ? { targetWeightKg: Number(targetWeight.toFixed(2)) }
+      : {}),
+    avatarEmoji,
+    ...(notes ? { notes } : {}),
+    reminder: parseRemotePetReminder(row.reminder_json),
+    createdAt
+  };
+};
+
+export const arePetsEqual = (a: PetProfile, b: PetProfile): boolean => {
+  const targetA = a.targetWeightKg;
+  const targetB = b.targetWeightKg;
+  const targetsMatch =
+    (targetA === undefined && targetB === undefined) ||
+    (targetA !== undefined && targetB !== undefined && Math.abs(targetA - targetB) < 0.01);
+
+  const remA = normalizePetReminder(a.reminder);
+  const remB = normalizePetReminder(b.reminder);
+
+  return (
+    a.name.trim() === b.name.trim() &&
+    a.species === b.species &&
+    (a.breed?.trim() || undefined) === (b.breed?.trim() || undefined) &&
+    (a.birthDate?.trim() || undefined) === (b.birthDate?.trim() || undefined) &&
+    targetsMatch &&
+    (a.avatarEmoji?.trim() || getDefaultPetEmoji(a.species)) ===
+      (b.avatarEmoji?.trim() || getDefaultPetEmoji(b.species)) &&
+    (a.notes?.trim() || undefined) === (b.notes?.trim() || undefined) &&
+    remA.enabled === remB.enabled &&
+    remA.frequency === remB.frequency &&
+    remA.intervalDays === remB.intervalDays &&
+    remA.dayOfWeek === remB.dayOfWeek &&
+    remA.dayOfMonth === remB.dayOfMonth &&
+    remA.time === remB.time &&
+    (remA.note ?? '') === (remB.note ?? '')
+  );
+};
+
+export const petMeasurementToSheetRow = (
+  record: PetWeightRecord
+): RemoteSheetPetMeasurementRow => ({
+  id: record.id,
+  pet_id: record.petId,
+  timestamp: record.timestamp,
+  pet_weight_kg: record.petWeightKg,
+  combined_weight_kg: record.combinedWeightKg,
+  owner_weight_kg: record.ownerWeightKg,
+  source: record.source,
+  notes: record.notes ?? ''
+});
+
+export const sheetRowToPetMeasurement = (
+  row: RemoteSheetPetMeasurementRow
+): PetWeightRecord | null => {
+  const petId = typeof row.pet_id === 'string' ? row.pet_id.trim() : '';
+  if (!petId) return null;
+
+  const parsedDate = parseRowTimestamp(undefined, undefined, row.timestamp, false);
+  if (!parsedDate) return null;
+
+  const petWeightKg = parseOptionalNumber(row.pet_weight_kg);
+  if (petWeightKg === undefined || !Number.isFinite(petWeightKg) || petWeightKg <= 0) {
+    return null;
+  }
+
+  const ownerWeightKg = parseOptionalNumber(row.owner_weight_kg) ?? 0;
+  const combinedWeightKg =
+    parseOptionalNumber(row.combined_weight_kg) ??
+    Number((ownerWeightKg + petWeightKg).toFixed(2));
+
+  const rawId = typeof row.id === 'string' ? row.id.trim() : '';
+  const id = rawId || `sheet-pet-${petId}-${parsedDate.getTime()}`;
+  const source: PetWeightRecord['source'] = row.source === 'ble' ? 'ble' : 'manual';
+  const notes = typeof row.notes === 'string' && row.notes.trim() ? row.notes.trim() : undefined;
+
+  return {
+    id,
+    petId,
+    timestamp: parsedDate.toISOString(),
+    petWeightKg: Number(petWeightKg.toFixed(2)),
+    combinedWeightKg: Number(combinedWeightKg.toFixed(2)),
+    ownerWeightKg: Number(ownerWeightKg.toFixed(2)),
+    source,
+    ...(notes ? { notes } : {})
+  };
+};
+
 const computeNextRetryIso = (attempts: number, nowMs = Date.now()): string => {
   const exponent = Math.max(0, attempts - 1);
   const delay = Math.min(MAX_RETRY_DELAY_MS, BASE_RETRY_DELAY_MS * Math.pow(2, exponent));
@@ -1216,7 +1443,9 @@ export class SheetsSyncService {
               typeof item.id === 'string' &&
               (item.entityType === 'measurement' ||
                 item.entityType === 'profile' ||
-                item.entityType === 'preferences') &&
+                item.entityType === 'preferences' ||
+                item.entityType === 'pet' ||
+                item.entityType === 'pet_measurement') &&
               typeof item.payloadId === 'string'
           )
       );
@@ -1339,6 +1568,94 @@ export class SheetsSyncService {
     return this.upsertQueueItem('preferences', PREFERENCES_QUEUE_PAYLOAD_ID);
   }
 
+  enqueuePet(pet: PetProfile): boolean {
+    const id = pet.id?.trim();
+    if (!id) return false;
+    return this.upsertQueueItem('pet', id);
+  }
+
+  enqueuePetDeletion(petId: string, affectedMeasurements?: PetWeightRecord[]): boolean {
+    const id = petId?.trim();
+    if (!id) return false;
+
+    const nowIso = new Date().toISOString();
+    const queue = this.getQueue();
+    const existingIdx = queue.findIndex(
+      (item) => item.entityType === 'pet' && item.payloadId === id
+    );
+
+    const deleteItem: SyncQueueItem = {
+      id: `q-pet-${id}`,
+      entityType: 'pet',
+      action: 'delete',
+      payloadId: id,
+      enqueuedAt: nowIso,
+      attempts: 0,
+      nextRetryAt: nowIso
+    };
+
+    if (existingIdx >= 0) {
+      queue[existingIdx] = deleteItem;
+    } else {
+      queue.push(deleteItem);
+    }
+
+    this.saveQueue(queue);
+
+    if (Array.isArray(affectedMeasurements) && affectedMeasurements.length > 0) {
+      for (const record of affectedMeasurements) {
+        this.enqueuePetMeasurementDeletion(record);
+      }
+    }
+
+    return true;
+  }
+
+  enqueuePetMeasurement(record: PetWeightRecord): boolean {
+    if (!getSheetsUiPreferences().includePets) return false;
+    const id = record.id?.trim();
+    const petId = record.petId?.trim();
+    if (!id || !petId || !Number.isFinite(record.petWeightKg) || record.petWeightKg <= 0) {
+      return false;
+    }
+    return this.upsertQueueItem('pet_measurement', id);
+  }
+
+  enqueuePetMeasurementDeletion(
+    record: Pick<PetWeightRecord, 'id'> & Partial<Pick<PetWeightRecord, 'petId' | 'timestamp'>>
+  ): boolean {
+    if (!getSheetsUiPreferences().includePets) return false;
+    const id = record.id?.trim();
+    if (!id) return false;
+
+    const nowIso = new Date().toISOString();
+    const queue = this.getQueue();
+    const existingIdx = queue.findIndex(
+      (item) => item.entityType === 'pet_measurement' && item.payloadId === id
+    );
+
+    const deleteItem: SyncQueueItem = {
+      id: `q-pet_measurement-${id}`,
+      entityType: 'pet_measurement',
+      action: 'delete',
+      payloadId: id,
+      ...(record.petId ? { petId: record.petId } : {}),
+      ...(record.timestamp ? { timestamp: record.timestamp } : {}),
+      enqueuedAt: nowIso,
+      attempts: 0,
+      nextRetryAt: nowIso
+    };
+
+    if (existingIdx >= 0) {
+      queue[existingIdx] = deleteItem;
+    } else {
+      queue.push(deleteItem);
+    }
+
+    this.saveQueue(queue);
+    return true;
+  }
+
   /**
    * Enfileira exclusão de medição para sincronizar com o Google Sheets (offline-first).
    * Substitui qualquer item de upsert pendente do mesmo registro na fila local.
@@ -1378,7 +1695,7 @@ export class SheetsSyncService {
   }
 
   private upsertQueueItem(
-    entityType: 'measurement' | 'profile' | 'preferences',
+    entityType: 'measurement' | 'profile' | 'preferences' | 'pet' | 'pet_measurement',
     payloadId: string
   ): boolean {
     const nowIso = new Date().toISOString();
@@ -1392,6 +1709,7 @@ export class SheetsSyncService {
         ...queue[existingIdx],
         action: 'upsert',
         userId: undefined,
+        petId: undefined,
         timestamp: undefined,
         enqueuedAt: nowIso,
         nextRetryAt: nowIso
@@ -1423,9 +1741,17 @@ export class SheetsSyncService {
     pushedPreferences: number;
     hasPushedPreferences: boolean;
     deletedMeasurements: number;
+    pushedPets: number;
+    pushedPetMeasurements: number;
+    deletedPets: number;
+    deletedPetMeasurements: number;
     pushedMeasurementIds: string[];
     pushedProfileIds: string[];
     deletedMeasurementIds: string[];
+    pushedPetIds: string[];
+    pushedPetMeasurementIds: string[];
+    deletedPetIds: string[];
+    deletedPetMeasurementIds: string[];
     remainingQueue: number;
   }> {
     // Serializa chamadas concorrentes de flushQueue para evitar dois provider.push()
@@ -1443,9 +1769,17 @@ export class SheetsSyncService {
     pushedPreferences: number;
     hasPushedPreferences: boolean;
     deletedMeasurements: number;
+    pushedPets: number;
+    pushedPetMeasurements: number;
+    deletedPets: number;
+    deletedPetMeasurements: number;
     pushedMeasurementIds: string[];
     pushedProfileIds: string[];
     deletedMeasurementIds: string[];
+    pushedPetIds: string[];
+    pushedPetMeasurementIds: string[];
+    deletedPetIds: string[];
+    deletedPetMeasurementIds: string[];
     remainingQueue: number;
   }> {
     const config = this.getConfig();
@@ -1458,9 +1792,17 @@ export class SheetsSyncService {
         pushedPreferences: 0,
         hasPushedPreferences: false,
         deletedMeasurements: 0,
+        pushedPets: 0,
+        pushedPetMeasurements: 0,
+        deletedPets: 0,
+        deletedPetMeasurements: 0,
         pushedMeasurementIds: [],
         pushedProfileIds: [],
         deletedMeasurementIds: [],
+        pushedPetIds: [],
+        pushedPetMeasurementIds: [],
+        deletedPetIds: [],
+        deletedPetMeasurementIds: [],
         remainingQueue: queue.length
       };
     }
@@ -1480,9 +1822,17 @@ export class SheetsSyncService {
         pushedPreferences: 0,
         hasPushedPreferences: false,
         deletedMeasurements: 0,
+        pushedPets: 0,
+        pushedPetMeasurements: 0,
+        deletedPets: 0,
+        deletedPetMeasurements: 0,
         pushedMeasurementIds: [],
         pushedProfileIds: [],
         deletedMeasurementIds: [],
+        pushedPetIds: [],
+        pushedPetMeasurementIds: [],
+        deletedPetIds: [],
+        deletedPetMeasurementIds: [],
         remainingQueue: queue.length
       };
     }
@@ -1495,16 +1845,30 @@ export class SheetsSyncService {
 
     const allMeasurements = StorageService.getMeasurements();
     const allUsers = StorageService.getUsers();
+    const allPets = PetStorageService.getPets();
+    const allPetMeasurements = PetStorageService.getPetMeasurements();
+    const includePets = getSheetsUiPreferences().includePets;
+
     const measurementMap = new Map(allMeasurements.map((m) => [m.id, m]));
     const userMap = new Map(allUsers.map((u) => [u.id, u]));
+    const petMap = new Map(allPets.map((p) => [p.id, p]));
+    const petMeasurementMap = new Map(allPetMeasurements.map((r) => [r.id, r]));
 
     const measurementsToPush: RemoteSheetMeasurementRow[] = [];
     const profilesToPush: RemoteSheetProfileRow[] = [];
     const preferencesToPush: RemoteSheetPreferenceRow[] = [];
     const deletedMeasurementsToPush: RemoteSheetMeasurementDeleteRef[] = [];
+    const petsToPush: RemoteSheetPetRow[] = [];
+    const petMeasurementsToPush: RemoteSheetPetMeasurementRow[] = [];
+    const deletedPetsToPush: RemoteSheetPetDeleteRef[] = [];
+    const deletedPetMeasurementsToPush: RemoteSheetPetMeasurementDeleteRef[] = [];
     const pushedMeasurementIds: string[] = [];
     const pushedProfileIds: string[] = [];
     const deletedMeasurementIds: string[] = [];
+    const pushedPetIds: string[] = [];
+    const pushedPetMeasurementIds: string[] = [];
+    const deletedPetIds: string[] = [];
+    const deletedPetMeasurementIds: string[] = [];
     let hasPushedPreferences = false;
     const sentItemSnapshots = new Map<
       string,
@@ -1548,18 +1912,77 @@ export class SheetsSyncService {
           hasPushedPreferences = true;
         }
         sentItemSnapshots.set(item.id, { action: item.action, enqueuedAt: item.enqueuedAt });
+      } else if (item.entityType === 'pet' && item.action === 'delete') {
+        deletedPetsToPush.push({ id: item.payloadId });
+        deletedPetIds.push(item.payloadId);
+        sentItemSnapshots.set(item.id, { action: item.action, enqueuedAt: item.enqueuedAt });
+      } else if (item.entityType === 'pet') {
+        const pet = petMap.get(item.payloadId);
+        if (pet) {
+          petsToPush.push(petToSheetRow(pet));
+          pushedPetIds.push(pet.id);
+        }
+        sentItemSnapshots.set(item.id, { action: item.action, enqueuedAt: item.enqueuedAt });
+      } else if (item.entityType === 'pet_measurement' && item.action === 'delete') {
+        if (includePets) {
+          deletedPetMeasurementsToPush.push({
+            id: item.payloadId,
+            ...(item.petId ? { pet_id: item.petId } : {}),
+            ...(item.timestamp ? { timestamp: item.timestamp } : {})
+          });
+          deletedPetMeasurementIds.push(item.payloadId);
+        }
+        sentItemSnapshots.set(item.id, { action: item.action, enqueuedAt: item.enqueuedAt });
+      } else if (item.entityType === 'pet_measurement') {
+        if (includePets) {
+          const petRec = petMeasurementMap.get(item.payloadId);
+          if (petRec) {
+            petMeasurementsToPush.push(petMeasurementToSheetRow(petRec));
+            pushedPetMeasurementIds.push(petRec.id);
+          }
+        }
+        sentItemSnapshots.set(item.id, { action: item.action, enqueuedAt: item.enqueuedAt });
       }
     }
 
+    const hasAnythingToPush =
+      measurementsToPush.length > 0 ||
+      profilesToPush.length > 0 ||
+      preferencesToPush.length > 0 ||
+      deletedMeasurementsToPush.length > 0 ||
+      petsToPush.length > 0 ||
+      petMeasurementsToPush.length > 0 ||
+      deletedPetsToPush.length > 0 ||
+      deletedPetMeasurementsToPush.length > 0;
+
     try {
-      const result = await provider.push(config, {
-        measurements: measurementsToPush,
-        profiles: profilesToPush,
-        ...(preferencesToPush.length > 0 ? { preferences: preferencesToPush } : {}),
-        ...(deletedMeasurementsToPush.length > 0
-          ? { deletedMeasurements: deletedMeasurementsToPush }
-          : {})
-      });
+      const result: SyncPushResult = hasAnythingToPush
+        ? await provider.push(config, {
+            measurements: measurementsToPush,
+            profiles: profilesToPush,
+            ...(preferencesToPush.length > 0 ? { preferences: preferencesToPush } : {}),
+            ...(deletedMeasurementsToPush.length > 0
+              ? { deletedMeasurements: deletedMeasurementsToPush }
+              : {}),
+            ...(petsToPush.length > 0 ? { pets: petsToPush } : {}),
+            ...(petMeasurementsToPush.length > 0
+              ? { petMeasurements: petMeasurementsToPush }
+              : {}),
+            ...(deletedPetsToPush.length > 0 ? { deletedPets: deletedPetsToPush } : {}),
+            ...(deletedPetMeasurementsToPush.length > 0
+              ? { deletedPetMeasurements: deletedPetMeasurementsToPush }
+              : {})
+          })
+        : {
+            pushedMeasurements: 0,
+            pushedProfiles: 0,
+            pushedPreferences: 0,
+            deletedMeasurements: 0,
+            pushedPets: 0,
+            pushedPetMeasurements: 0,
+            deletedPets: 0,
+            deletedPetMeasurements: 0
+          };
 
       const remaining = this.getQueue().filter((item) => {
         const snap = sentItemSnapshots.get(item.id);
@@ -1586,9 +2009,25 @@ export class SheetsSyncService {
           typeof result.deletedMeasurements === 'number'
             ? result.deletedMeasurements
             : deletedMeasurementsToPush.length,
+        pushedPets:
+          typeof result.pushedPets === 'number' ? result.pushedPets : petsToPush.length,
+        pushedPetMeasurements:
+          typeof result.pushedPetMeasurements === 'number'
+            ? result.pushedPetMeasurements
+            : petMeasurementsToPush.length,
+        deletedPets:
+          typeof result.deletedPets === 'number' ? result.deletedPets : deletedPetsToPush.length,
+        deletedPetMeasurements:
+          typeof result.deletedPetMeasurements === 'number'
+            ? result.deletedPetMeasurements
+            : deletedPetMeasurementsToPush.length,
         pushedMeasurementIds,
         pushedProfileIds,
         deletedMeasurementIds,
+        pushedPetIds,
+        pushedPetMeasurementIds,
+        deletedPetIds,
+        deletedPetMeasurementIds,
         remainingQueue: remaining.length
       };
     } catch (err: unknown) {
@@ -1667,6 +2106,10 @@ export class SheetsSyncService {
       let pushedProfiles = queuedResult.pushedProfiles;
       let pushedPreferences = queuedResult.pushedPreferences;
       const deletedMeasurements = queuedResult.deletedMeasurements;
+      let pushedPets = queuedResult.pushedPets;
+      let pushedPetMeasurements = queuedResult.pushedPetMeasurements;
+      const deletedPets = queuedResult.deletedPets;
+      const deletedPetMeasurements = queuedResult.deletedPetMeasurements;
 
       const pulled = await provider.pull(this.getConfig());
 
@@ -1749,6 +2192,12 @@ export class SheetsSyncService {
                 pulledMeasurements: 0,
                 pulledProfiles: 0,
                 pulledPreferences: 0,
+                pushedPets,
+                pushedPetMeasurements,
+                deletedPets,
+                deletedPetMeasurements,
+                pulledPets: 0,
+                pulledPetMeasurements: 0,
                 skippedDuplicates: 0,
                 remainingQueue: this.getQueue().length,
                 syncedAt: new Date().toISOString(),
@@ -1920,9 +2369,109 @@ export class SheetsSyncService {
         pulledPreferences = parsedPreferences.presentKeys.size;
       }
 
-      // 3. Backfill: envia registros locais estabilizados e preferências que ainda não estão na planilha
+      // 2.6. Merge perfis de pets (sempre sincronizados, respeitando exclusões/edições pendentes)
+      const currentQueueAfterPrefs = this.getQueue();
+      const pendingPetUpsertIds = new Set(
+        currentQueueAfterPrefs
+          .filter((q) => q.entityType === 'pet' && q.action === 'upsert')
+          .map((q) => q.payloadId)
+      );
+      const pendingPetDeleteIds = new Set(
+        currentQueueAfterPrefs
+          .filter((q) => q.entityType === 'pet' && q.action === 'delete')
+          .map((q) => q.payloadId)
+      );
+
+      const localPets = PetStorageService.getPets();
+      const localPetMap = new Map(localPets.map((p) => [p.id, p]));
+      const remotePetIds = new Set<string>();
+      const petsToMerge: PetProfile[] = [];
+      let pulledPetsCount = 0;
+
+      for (const rawPet of pulled.pets ?? []) {
+        const parsed = sheetRowToPet(rawPet);
+        if (!parsed) continue;
+        if (remotePetIds.has(parsed.id)) continue;
+        remotePetIds.add(parsed.id);
+
+        if (pendingPetDeleteIds.has(parsed.id)) {
+          continue;
+        }
+
+        const localPet = localPetMap.get(parsed.id);
+        if (!localPet) {
+          petsToMerge.push(parsed);
+          pulledPetsCount++;
+        } else if (!pendingPetUpsertIds.has(parsed.id) && !arePetsEqual(localPet, parsed)) {
+          petsToMerge.push(parsed);
+          pulledPetsCount++;
+        }
+      }
+
+      if (petsToMerge.length > 0) {
+        PetStorageService.mergePets(petsToMerge);
+      }
+
+      // 2.7. Merge pesagens de pets (quando includePets está ativo)
+      const includePetsAfterPrefs = getSheetsUiPreferences().includePets;
+      const localPetMeasurements = PetStorageService.getPetMeasurements();
+      const localPetMeasIdSet = new Set(localPetMeasurements.map((m) => m.id));
+      const localPetMeasKeySet = new Set(
+        localPetMeasurements.map((m) => buildPetMeasurementTimestampKey(m.petId, m.timestamp))
+      );
+
+      const pendingPetMeasDeleteItems = currentQueueAfterPrefs.filter(
+        (q) => q.entityType === 'pet_measurement' && q.action === 'delete'
+      );
+      const pendingPetMeasDeleteIds = new Set(pendingPetMeasDeleteItems.map((q) => q.payloadId));
+      const pendingPetMeasDeleteKeys = new Set(
+        pendingPetMeasDeleteItems
+          .filter((q) => q.petId && q.timestamp)
+          .map((q) => buildPetMeasurementTimestampKey(q.petId as string, q.timestamp as string))
+      );
+
+      const remotePetMeasIdSet = new Set<string>();
+      const remotePetMeasKeySet = new Set<string>();
+      const newPetMeasurements: PetWeightRecord[] = [];
+
+      if (includePetsAfterPrefs) {
+        for (const rawRow of pulled.petMeasurements ?? []) {
+          const parsed = sheetRowToPetMeasurement(rawRow);
+          if (!parsed) continue;
+
+          const petTsKey = buildPetMeasurementTimestampKey(parsed.petId, parsed.timestamp);
+          remotePetMeasIdSet.add(parsed.id);
+          remotePetMeasKeySet.add(petTsKey);
+
+          if (
+            pendingPetDeleteIds.has(parsed.petId) ||
+            pendingPetMeasDeleteIds.has(parsed.id) ||
+            pendingPetMeasDeleteKeys.has(petTsKey)
+          ) {
+            skippedDuplicates++;
+            continue;
+          }
+
+          if (localPetMeasIdSet.has(parsed.id) || localPetMeasKeySet.has(petTsKey)) {
+            skippedDuplicates++;
+            continue;
+          }
+
+          localPetMeasIdSet.add(parsed.id);
+          localPetMeasKeySet.add(petTsKey);
+          newPetMeasurements.push(parsed);
+        }
+
+        if (newPetMeasurements.length > 0) {
+          PetStorageService.mergePetMeasurements(newPetMeasurements);
+        }
+      }
+
+      // 3. Backfill: envia registros locais estabilizados, pets e preferências que ainda não estão na planilha
       const justPushedMeasurementIds = new Set(queuedResult.pushedMeasurementIds);
       const justPushedProfileIds = new Set(queuedResult.pushedProfileIds);
+      const justPushedPetIds = new Set(queuedResult.pushedPetIds);
+      const justPushedPetMeasurementIds = new Set(queuedResult.pushedPetMeasurementIds);
 
       const missingMeasurements = localMeasurements
         .filter((m) => m.isStabilized && !justPushedMeasurementIds.has(m.id))
@@ -1943,6 +2492,21 @@ export class SheetsSyncService {
         )
         .map(profileToSheetRow);
 
+      const missingPets = PetStorageService.getPets()
+        .filter((p) => !remotePetIds.has(p.id) && !justPushedPetIds.has(p.id))
+        .map(petToSheetRow);
+
+      const missingPetMeasurements = includePetsAfterPrefs
+        ? localPetMeasurements
+            .filter((m) => !justPushedPetMeasurementIds.has(m.id))
+            .filter(
+              (m) =>
+                !remotePetMeasIdSet.has(m.id) &&
+                !remotePetMeasKeySet.has(buildPetMeasurementTimestampKey(m.petId, m.timestamp))
+            )
+            .map(petMeasurementToSheetRow)
+        : [];
+
       const currentSettings = StorageService.getSettings();
       const currentSheetsUi = getSheetsUiPreferences();
       const currentConfig = this.getConfig();
@@ -1957,12 +2521,18 @@ export class SheetsSyncService {
       if (
         missingMeasurements.length > 0 ||
         missingProfiles.length > 0 ||
-        missingPreferences.length > 0
+        missingPreferences.length > 0 ||
+        missingPets.length > 0 ||
+        missingPetMeasurements.length > 0
       ) {
         const backfillRes = await provider.push(this.getConfig(), {
           measurements: missingMeasurements,
           profiles: missingProfiles,
-          ...(missingPreferences.length > 0 ? { preferences: missingPreferences } : {})
+          ...(missingPreferences.length > 0 ? { preferences: missingPreferences } : {}),
+          ...(missingPets.length > 0 ? { pets: missingPets } : {}),
+          ...(missingPetMeasurements.length > 0
+            ? { petMeasurements: missingPetMeasurements }
+            : {})
         });
         pushedMeasurements += backfillRes.pushedMeasurements;
         pushedProfiles += backfillRes.pushedProfiles;
@@ -1971,6 +2541,18 @@ export class SheetsSyncService {
             typeof backfillRes.pushedPreferences === 'number'
               ? backfillRes.pushedPreferences
               : missingPreferences.length;
+        }
+        if (missingPets.length > 0) {
+          pushedPets +=
+            typeof backfillRes.pushedPets === 'number'
+              ? backfillRes.pushedPets
+              : missingPets.length;
+        }
+        if (missingPetMeasurements.length > 0) {
+          pushedPetMeasurements +=
+            typeof backfillRes.pushedPetMeasurements === 'number'
+              ? backfillRes.pushedPetMeasurements
+              : missingPetMeasurements.length;
         }
       }
 
@@ -1989,6 +2571,12 @@ export class SheetsSyncService {
         pulledMeasurements: newMeasurements.length,
         pulledProfiles: pulledProfilesCount,
         pulledPreferences,
+        pushedPets,
+        pushedPetMeasurements,
+        deletedPets,
+        deletedPetMeasurements,
+        pulledPets: pulledPetsCount,
+        pulledPetMeasurements: newPetMeasurements.length,
         skippedDuplicates,
         remainingQueue: this.getQueue().length,
         syncedAt
@@ -2050,6 +2638,31 @@ export class SheetsSyncService {
     if (!isLinked) return;
 
     this.enqueuePreferences();
+    await this.flushIfAutoSyncEnabled();
+  }
+
+  async enqueueAndSyncPet(pet: PetProfile): Promise<void> {
+    if (!this.enqueuePet(pet)) return;
+    await this.flushIfAutoSyncEnabled();
+  }
+
+  async enqueueAndSyncPetDeletion(
+    petId: string,
+    affectedMeasurements?: PetWeightRecord[]
+  ): Promise<void> {
+    if (!this.enqueuePetDeletion(petId, affectedMeasurements)) return;
+    await this.flushIfAutoSyncEnabled();
+  }
+
+  async enqueueAndSyncPetMeasurement(record: PetWeightRecord): Promise<void> {
+    if (!this.enqueuePetMeasurement(record)) return;
+    await this.flushIfAutoSyncEnabled();
+  }
+
+  async enqueueAndSyncPetMeasurementDeletion(
+    record: Pick<PetWeightRecord, 'id'> & Partial<Pick<PetWeightRecord, 'petId' | 'timestamp'>>
+  ): Promise<void> {
+    if (!this.enqueuePetMeasurementDeletion(record)) return;
     await this.flushIfAutoSyncEnabled();
   }
 

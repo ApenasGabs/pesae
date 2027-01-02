@@ -2,6 +2,8 @@ import {
   HABITOS_SHEET_HEADERS,
   MEDICOES_SHEET_HEADERS,
   PERFIL_SHEET_HEADERS,
+  PESAGENS_PETS_SHEET_HEADERS,
+  PETS_SHEET_HEADERS,
   PREFERENCIAS_SHEET_HEADERS
 } from '../shared/sheetsSchema';
 
@@ -9,10 +11,12 @@ export {
   HABITOS_SHEET_HEADERS,
   MEDICOES_SHEET_HEADERS,
   PERFIL_SHEET_HEADERS,
+  PESAGENS_PETS_SHEET_HEADERS,
+  PETS_SHEET_HEADERS,
   PREFERENCIAS_SHEET_HEADERS
 };
 
-export const APPS_SCRIPT_TEMPLATE_VERSION = '1.3.0';
+export const APPS_SCRIPT_TEMPLATE_VERSION = '1.4.0';
 
 export interface AppsScriptTemplateOptions {
   secretToken?: string;
@@ -20,7 +24,7 @@ export interface AppsScriptTemplateOptions {
 
 /**
  * Gera o código Google Apps Script copiável para publicar como Web App pessoal.
- * Cria automaticamente as abas Medicoes, Perfil, Habitos e Preferencias no primeiro uso.
+ * Cria automaticamente as abas Medicoes, Perfil, Habitos, Preferencias, Pets e PesagensPets no primeiro uso.
  */
 export const buildAppsScriptTemplate = (options: AppsScriptTemplateOptions = {}): string => {
   const tokenLiteral = JSON.stringify((options.secretToken ?? '').trim());
@@ -28,6 +32,8 @@ export const buildAppsScriptTemplate = (options: AppsScriptTemplateOptions = {})
   const perfilHeaders = JSON.stringify(PERFIL_SHEET_HEADERS);
   const habitosHeaders = JSON.stringify(HABITOS_SHEET_HEADERS);
   const preferenciasHeaders = JSON.stringify(PREFERENCIAS_SHEET_HEADERS);
+  const petsHeaders = JSON.stringify(PETS_SHEET_HEADERS);
+  const pesagensPetsHeaders = JSON.stringify(PESAGENS_PETS_SHEET_HEADERS);
 
   return `// Pesaê — Sincronização Google Sheets (v${APPS_SCRIPT_TEMPLATE_VERSION})
 const SECRET_TOKEN = ${tokenLiteral};
@@ -35,7 +41,9 @@ const SHEETS = {
   Medicoes: ${medicoesHeaders},
   Perfil: ${perfilHeaders},
   Habitos: ${habitosHeaders},
-  Preferencias: ${preferenciasHeaders}
+  Preferencias: ${preferenciasHeaders},
+  Pets: ${petsHeaders},
+  PesagensPets: ${pesagensPetsHeaders}
 };
 
 function doGet() {
@@ -65,7 +73,9 @@ function doPost(e) {
         ok: true,
         measurements: readRows_(sheets.Medicoes),
         profiles: readRows_(sheets.Perfil),
-        preferences: readRows_(sheets.Preferencias)
+        preferences: readRows_(sheets.Preferencias),
+        pets: readRows_(sheets.Pets),
+        petMeasurements: readRows_(sheets.PesagensPets)
       });
     }
 
@@ -80,8 +90,22 @@ function doPost(e) {
         const pushedMeasurements = upsertRows_(sheets.Medicoes, SHEETS.Medicoes, body.measurements || [], ['id', 'user_id|timestamp']);
         const pushedPreferences = upsertRows_(sheets.Preferencias, SHEETS.Preferencias, body.preferences || [], ['key']);
         const deletedMeasurements = deleteRows_(sheets.Medicoes, SHEETS.Medicoes, body.deletedMeasurements || [], ['id', 'user_id|timestamp']);
+        const pushedPets = upsertRows_(sheets.Pets, SHEETS.Pets, body.pets || [], ['id']);
+        const pushedPetMeasurements = upsertRows_(sheets.PesagensPets, SHEETS.PesagensPets, body.petMeasurements || [], ['id', 'pet_id|timestamp']);
+        const deletedPets = deleteRows_(sheets.Pets, SHEETS.Pets, body.deletedPets || [], ['id']);
+        const deletedPetMeasurements = deleteRows_(sheets.PesagensPets, SHEETS.PesagensPets, body.deletedPetMeasurements || [], ['id', 'pet_id|timestamp']);
         SpreadsheetApp.flush();
-        return jsonOut_({ ok: true, pushedMeasurements, pushedProfiles, pushedPreferences, deletedMeasurements });
+        return jsonOut_({
+          ok: true,
+          pushedMeasurements,
+          pushedProfiles,
+          pushedPreferences,
+          deletedMeasurements,
+          pushedPets,
+          pushedPetMeasurements,
+          deletedPets,
+          deletedPetMeasurements
+        });
       } finally {
         lock.releaseLock();
       }
@@ -102,7 +126,7 @@ function ensureSheets_() {
     if (sheet.getLastRow() === 0) {
       sheet.appendRow(SHEETS[name]);
       sheet.setFrozenRows(1);
-    } else if (name === 'Perfil') {
+    } else if (name === 'Perfil' || name === 'Pets' || name === 'PesagensPets') {
       const lastCol = Math.max(1, sheet.getLastColumn());
       const existingHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
         return String(h || '').trim();
@@ -182,8 +206,11 @@ function deleteRows_(sheet, headers, refs, keySpecs) {
   if (!Array.isArray(refs) || refs.length === 0) return 0;
   const values = sheet.getDataRange().getValues();
   if (values.length < 2) return 0;
+  const activeHeaders = values[0].length > 0
+    ? values[0].map(function (h) { return String(h || '').trim(); })
+    : headers;
   const colIndex = {};
-  headers.forEach(function (h, i) { colIndex[h] = i; });
+  activeHeaders.forEach(function (h, i) { if (h) colIndex[h] = i; });
 
   const targetKeys = {};
   refs.forEach(function (ref) {

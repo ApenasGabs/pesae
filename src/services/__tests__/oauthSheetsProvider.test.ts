@@ -9,6 +9,8 @@ import {
   HABITOS_SHEET_HEADERS,
   MEDICOES_SHEET_HEADERS,
   PERFIL_SHEET_HEADERS,
+  PESAGENS_PETS_SHEET_HEADERS,
+  PETS_SHEET_HEADERS,
   PREFERENCIAS_SHEET_HEADERS
 } from '../../shared/sheetsSchema';
 import { SyncConfig } from '../../types';
@@ -94,7 +96,14 @@ describe('OAuthSheetsProvider', () => {
     expect(provisioned.created).toBe(true);
     expect(provisioned.spreadsheetId).toBe('created-sheet-id-123456');
     expect(provisioned.spreadsheetTitle).toBe(PESAE_SPREADSHEET_TITLE);
-    expect(provisioned.sheetNames).toEqual(['Medicoes', 'Perfil', 'Habitos', 'Preferencias']);
+    expect(provisioned.sheetNames).toEqual([
+      'Medicoes',
+      'Perfil',
+      'Habitos',
+      'Preferencias',
+      'Pets',
+      'PesagensPets'
+    ]);
 
     const headerUpdateCall = fetchMock.mock.calls.find((call) =>
       String(call[0]).includes('/values:batchUpdate')
@@ -106,9 +115,11 @@ describe('OAuthSheetsProvider', () => {
     expect(body.data[1].values[0]).toEqual([...PERFIL_SHEET_HEADERS]);
     expect(body.data[2].values[0]).toEqual([...HABITOS_SHEET_HEADERS]);
     expect(body.data[3].values[0]).toEqual([...PREFERENCIAS_SHEET_HEADERS]);
+    expect(body.data[4].values[0]).toEqual([...PETS_SHEET_HEADERS]);
+    expect(body.data[5].values[0]).toEqual([...PESAGENS_PETS_SHEET_HEADERS]);
   });
 
-  it('reutiliza planilha existente no segundo dispositivo e cria aba Preferencias faltante de forma retrocompatível', async () => {
+  it('reutiliza planilha existente no segundo dispositivo e cria abas Preferencias, Pets e PesagensPets faltantes de forma retrocompatível', async () => {
     const captured: {
       addedSheetsPayload: { requests?: Array<{ addSheet?: { properties?: { title?: string } } }> } | null;
       addedHeadersPayload: { data?: Array<{ range: string; values: string[][] }> } | null;
@@ -154,6 +165,8 @@ describe('OAuthSheetsProvider', () => {
               { values: [[...MEDICOES_SHEET_HEADERS]] },
               { values: [[...PERFIL_SHEET_HEADERS]] },
               { values: [[...HABITOS_SHEET_HEADERS]] },
+              { values: [] },
+              { values: [] },
               { values: [] }
             ]
           }),
@@ -171,13 +184,24 @@ describe('OAuthSheetsProvider', () => {
     const provider = new OAuthSheetsProvider();
     const res = await provider.testConnection(baseConfig);
     expect(res.ok).toBe(true);
-    expect(res.sheetNames).toEqual(['Medicoes', 'Perfil', 'Habitos', 'Preferencias']);
+    expect(res.sheetNames).toEqual([
+      'Medicoes',
+      'Perfil',
+      'Habitos',
+      'Preferencias',
+      'Pets',
+      'PesagensPets'
+    ]);
     expect(res.message).toContain('conectada com sucesso');
     expect(captured.addedSheetsPayload?.requests).toEqual([
-      { addSheet: { properties: { title: 'Preferencias' } } }
+      { addSheet: { properties: { title: 'Preferencias' } } },
+      { addSheet: { properties: { title: 'Pets' } } },
+      { addSheet: { properties: { title: 'PesagensPets' } } }
     ]);
     expect(captured.addedHeadersPayload?.data).toEqual([
-      { range: 'Preferencias!A1', values: [[...PREFERENCIAS_SHEET_HEADERS]] }
+      { range: 'Preferencias!A1', values: [[...PREFERENCIAS_SHEET_HEADERS]] },
+      { range: 'Pets!A1', values: [[...PETS_SHEET_HEADERS]] },
+      { range: 'PesagensPets!A1', values: [[...PESAGENS_PETS_SHEET_HEADERS]] }
     ]);
   });
 
@@ -195,7 +219,9 @@ describe('OAuthSheetsProvider', () => {
               { properties: { title: 'Medicoes' } },
               { properties: { title: 'Perfil' } },
               { properties: { title: 'Habitos' } },
-              { properties: { title: 'Preferencias' } }
+              { properties: { title: 'Preferencias' } },
+              { properties: { title: 'Pets' } },
+              { properties: { title: 'PesagensPets' } }
             ]
           }),
           { status: 200 }
@@ -208,7 +234,9 @@ describe('OAuthSheetsProvider', () => {
               { values: [[...MEDICOES_SHEET_HEADERS]] },
               { values: [[...PERFIL_SHEET_HEADERS]] },
               { values: [[...HABITOS_SHEET_HEADERS]] },
-              { values: [[...PREFERENCIAS_SHEET_HEADERS]] }
+              { values: [[...PREFERENCIAS_SHEET_HEADERS]] },
+              { values: [[...PETS_SHEET_HEADERS]] },
+              { values: [[...PESAGENS_PETS_SHEET_HEADERS]] }
             ]
           }),
           { status: 200 }
@@ -290,7 +318,11 @@ describe('OAuthSheetsProvider', () => {
       pushedMeasurements: 2,
       pushedProfiles: 1,
       pushedPreferences: 2,
-      deletedMeasurements: 0
+      deletedMeasurements: 0,
+      pushedPets: 0,
+      pushedPetMeasurements: 0,
+      deletedPets: 0,
+      deletedPetMeasurements: 0
     });
     expect(capturedUpdates.some((u) => u.range === 'Preferencias!A2')).toBe(true);
     expect(
@@ -345,7 +377,9 @@ describe('OAuthSheetsProvider', () => {
               { properties: { sheetId: 42, title: 'Medicoes' } },
               { properties: { sheetId: 43, title: 'Perfil' } },
               { properties: { sheetId: 44, title: 'Habitos' } },
-              { properties: { sheetId: 45, title: 'Preferencias' } }
+              { properties: { sheetId: 45, title: 'Preferencias' } },
+              { properties: { sheetId: 46, title: 'Pets' } },
+              { properties: { sheetId: 47, title: 'PesagensPets' } }
             ]
           }),
           { status: 200 }
@@ -358,7 +392,9 @@ describe('OAuthSheetsProvider', () => {
               { values: [[...MEDICOES_SHEET_HEADERS]] },
               { values: [[...PERFIL_SHEET_HEADERS]] },
               { values: [[...HABITOS_SHEET_HEADERS]] },
-              { values: [[...PREFERENCIAS_SHEET_HEADERS]] }
+              { values: [[...PREFERENCIAS_SHEET_HEADERS]] },
+              { values: [[...PETS_SHEET_HEADERS]] },
+              { values: [[...PESAGENS_PETS_SHEET_HEADERS]] }
             ]
           }),
           { status: 200 }
@@ -410,7 +446,11 @@ describe('OAuthSheetsProvider', () => {
       pushedMeasurements: 0,
       pushedProfiles: 0,
       pushedPreferences: 0,
-      deletedMeasurements: 2
+      deletedMeasurements: 2,
+      pushedPets: 0,
+      pushedPetMeasurements: 0,
+      deletedPets: 0,
+      deletedPetMeasurements: 0
     });
     expect(captured.deleteBatchPayload?.requests).toEqual([
       {
@@ -463,7 +503,9 @@ describe('OAuthSheetsProvider', () => {
               { properties: { title: 'Medicoes' } },
               { properties: { title: 'Perfil' } },
               { properties: { title: 'Habitos' } },
-              { properties: { title: 'Preferencias' } }
+              { properties: { title: 'Preferencias' } },
+              { properties: { title: 'Pets' } },
+              { properties: { title: 'PesagensPets' } }
             ]
           }),
           { status: 200 }
@@ -476,7 +518,9 @@ describe('OAuthSheetsProvider', () => {
               { values: [[...MEDICOES_SHEET_HEADERS]] },
               { values: [[...legacyPerfilHeaders]] },
               { values: [[...HABITOS_SHEET_HEADERS]] },
-              { values: [[...PREFERENCIAS_SHEET_HEADERS]] }
+              { values: [[...PREFERENCIAS_SHEET_HEADERS]] },
+              { values: [[...PETS_SHEET_HEADERS]] },
+              { values: [[...PESAGENS_PETS_SHEET_HEADERS]] }
             ]
           }),
           { status: 200 }
@@ -499,6 +543,131 @@ describe('OAuthSheetsProvider', () => {
 
     expect(captured.headerUpdate?.data).toEqual([
       { range: 'Perfil!A1', values: [[...PERFIL_SHEET_HEADERS]] }
+    ]);
+  });
+
+  it('sincroniza pull, push e deleteDimension para Pets e PesagensPets', async () => {
+    const capturedDeleteRequests: Array<{
+      deleteDimension?: {
+        range?: { sheetId: number; dimension: string; startIndex: number; endIndex: number };
+      };
+    }> = [];
+    const capturedAppends: Array<{ url: string; values: unknown[][] }> = [];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/v4/spreadsheets/sheet-pets-1234567890?fields=')) {
+        return new Response(
+          JSON.stringify({
+            properties: { title: PESAE_SPREADSHEET_TITLE },
+            sheets: [
+              { properties: { sheetId: 42, title: 'Medicoes' } },
+              { properties: { sheetId: 43, title: 'Perfil' } },
+              { properties: { sheetId: 44, title: 'Habitos' } },
+              { properties: { sheetId: 45, title: 'Preferencias' } },
+              { properties: { sheetId: 46, title: 'Pets' } },
+              { properties: { sheetId: 47, title: 'PesagensPets' } }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('ranges=Medicoes!1%3A1')) {
+        return new Response(
+          JSON.stringify({
+            valueRanges: [
+              { values: [[...MEDICOES_SHEET_HEADERS]] },
+              { values: [[...PERFIL_SHEET_HEADERS]] },
+              { values: [[...HABITOS_SHEET_HEADERS]] },
+              { values: [[...PREFERENCIAS_SHEET_HEADERS]] },
+              { values: [[...PETS_SHEET_HEADERS]] },
+              { values: [[...PESAGENS_PETS_SHEET_HEADERS]] }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('ranges=Medicoes!A%3AAB')) {
+        return new Response(
+          JSON.stringify({
+            valueRanges: [
+              { values: [[...MEDICOES_SHEET_HEADERS]] },
+              { values: [[...PERFIL_SHEET_HEADERS]] },
+              { values: [[...PREFERENCIAS_SHEET_HEADERS]] },
+              {
+                values: [
+                  [...PETS_SHEET_HEADERS],
+                  ['pet-1', 'Thor', 'dog', 'Shih-tzu', '', '7.5', '🐶', '', '{}', '2026-12-01T10:00:00.000Z'],
+                  ['pet-del', 'Old', 'cat', '', '', '', '🐱', '', '{}', '2026-11-01T10:00:00.000Z']
+                ]
+              },
+              {
+                values: [
+                  [...PESAGENS_PETS_SHEET_HEADERS],
+                  ['pm-1', 'pet-1', '2026-12-10T10:00:00.000Z', '7.4', '79.4', '72', 'ble', ''],
+                  ['pm-del', 'pet-del', '2026-11-10T10:00:00.000Z', '4.1', '76.1', '72', 'manual', '']
+                ]
+              }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith('/v4/spreadsheets/sheet-pets-1234567890:batchUpdate')) {
+        const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+          requests?: typeof capturedDeleteRequests;
+        };
+        if (parsed.requests) capturedDeleteRequests.push(...parsed.requests);
+        return new Response(JSON.stringify({ replies: [] }), { status: 200 });
+      }
+      if (url.includes(':append')) {
+        const parsed = JSON.parse(String(init?.body ?? '{}')) as { values?: unknown[][] };
+        if (parsed.values) capturedAppends.push({ url, values: parsed.values });
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+    globalThis.fetch = fetchMock as typeof globalThis.fetch;
+
+    const provider = new OAuthSheetsProvider();
+    const configured: SyncConfig = {
+      ...baseConfig,
+      spreadsheetId: 'sheet-pets-1234567890',
+      spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet-pets-1234567890/edit'
+    };
+
+    const pulled = await provider.pull(configured);
+    expect(pulled.pets).toHaveLength(2);
+    expect(pulled.pets?.[0].name).toBe('Thor');
+    expect(pulled.petMeasurements).toHaveLength(2);
+    expect(pulled.petMeasurements?.[0].pet_weight_kg).toBe('7.4');
+
+    const pushed = await provider.push(configured, {
+      measurements: [],
+      profiles: [],
+      pets: [{ id: 'pet-new', name: 'Luna', species: 'cat' }],
+      petMeasurements: [
+        { id: 'pm-new', pet_id: 'pet-new', timestamp: '2026-12-20T09:00:00.000Z', pet_weight_kg: 4.2 }
+      ],
+      deletedPets: [{ id: 'pet-del' }],
+      deletedPetMeasurements: [{ id: 'pm-del', pet_id: 'pet-del', timestamp: '2026-11-10T10:00:00.000Z' }]
+    });
+
+    expect(pushed).toEqual({
+      pushedMeasurements: 0,
+      pushedProfiles: 0,
+      pushedPreferences: 0,
+      deletedMeasurements: 0,
+      pushedPets: 1,
+      pushedPetMeasurements: 1,
+      deletedPets: 1,
+      deletedPetMeasurements: 1
+    });
+    expect(capturedAppends.some((a) => a.url.includes('Pets!A1'))).toBe(true);
+    expect(capturedAppends.some((a) => a.url.includes('PesagensPets!A1'))).toBe(true);
+    expect(capturedDeleteRequests).toEqual([
+      { deleteDimension: { range: { sheetId: 46, dimension: 'ROWS', startIndex: 2, endIndex: 3 } } },
+      { deleteDimension: { range: { sheetId: 47, dimension: 'ROWS', startIndex: 2, endIndex: 3 } } }
     ]);
   });
 });

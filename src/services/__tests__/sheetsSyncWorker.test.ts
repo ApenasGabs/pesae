@@ -8,6 +8,8 @@ import {
 import {
   MEDICOES_SHEET_HEADERS,
   PERFIL_SHEET_HEADERS,
+  PESAGENS_PETS_SHEET_HEADERS,
+  PETS_SHEET_HEADERS,
   PREFERENCIAS_SHEET_HEADERS
 } from '../../shared/sheetsSchema';
 
@@ -185,7 +187,14 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
     const json = (await res.json()) as { ok: boolean; message: string; sheetNames: string[] };
     expect(json.ok).toBe(true);
     expect(json.message).toContain('Meu SmartScale');
-    expect(json.sheetNames).toEqual(['Medicoes', 'Perfil', 'Habitos', 'Preferencias']);
+    expect(json.sheetNames).toEqual([
+      'Medicoes',
+      'Perfil',
+      'Habitos',
+      'Preferencias',
+      'Pets',
+      'PesagensPets'
+    ]);
   });
 
   it('POST action=push atualiza IDs existentes e faz append de novos registros', async () => {
@@ -204,7 +213,9 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
               { properties: { title: 'Medicoes' } },
               { properties: { title: 'Perfil' } },
               { properties: { title: 'Habitos' } },
-              { properties: { title: 'Preferencias' } }
+              { properties: { title: 'Preferencias' } },
+              { properties: { title: 'Pets' } },
+              { properties: { title: 'PesagensPets' } }
             ]
           }),
           { status: 200 }
@@ -217,7 +228,9 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
               { values: [[...MEDICOES_SHEET_HEADERS]] },
               { values: [[...PERFIL_SHEET_HEADERS]] },
               { values: [['id']] },
-              { values: [[...PREFERENCIAS_SHEET_HEADERS]] }
+              { values: [[...PREFERENCIAS_SHEET_HEADERS]] },
+              { values: [[...PETS_SHEET_HEADERS]] },
+              { values: [[...PESAGENS_PETS_SHEET_HEADERS]] }
             ]
           }),
           { status: 200 }
@@ -281,13 +294,21 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
       pushedProfiles: number;
       pushedPreferences: number;
       deletedMeasurements: number;
+      pushedPets: number;
+      pushedPetMeasurements: number;
+      deletedPets: number;
+      deletedPetMeasurements: number;
     };
     expect(body).toEqual({
       ok: true,
       pushedMeasurements: 2,
       pushedProfiles: 1,
       pushedPreferences: 2,
-      deletedMeasurements: 0
+      deletedMeasurements: 0,
+      pushedPets: 0,
+      pushedPetMeasurements: 0,
+      deletedPets: 0,
+      deletedPetMeasurements: 0
     });
 
     const batchUpdateCall = fetchMock.mock.calls.find((c) =>
@@ -475,14 +496,23 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
       ok: boolean;
       pushedMeasurements: number;
       pushedProfiles: number;
+      pushedPreferences: number;
       deletedMeasurements: number;
+      pushedPets: number;
+      pushedPetMeasurements: number;
+      deletedPets: number;
+      deletedPetMeasurements: number;
     };
     expect(body).toEqual({
       ok: true,
       pushedMeasurements: 0,
       pushedProfiles: 0,
       pushedPreferences: 0,
-      deletedMeasurements: 2
+      deletedMeasurements: 2,
+      pushedPets: 0,
+      pushedPetMeasurements: 0,
+      deletedPets: 0,
+      deletedPetMeasurements: 0
     });
     expect(captured.deleteBody?.requests).toEqual([
       {
@@ -523,5 +553,138 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
     const body = (await res.json()) as { ok: boolean; error: string };
     expect(body.ok).toBe(false);
     expect(body.error).toContain('Compartilhe a planilha como Editor');
+  });
+
+  it('POST action=pull e action=push suportam abas Pets e PesagensPets (upsert e delete)', async () => {
+    const deletePayloads: Array<{
+      requests?: Array<{
+        deleteDimension?: {
+          range?: { sheetId: number; dimension: string; startIndex: number; endIndex: number };
+        };
+      }>;
+    }> = [];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === 'https://oauth2.googleapis.com/token') {
+        return new Response(JSON.stringify({ access_token: 'ya29.test-token', expires_in: 3600 }), {
+          status: 200
+        });
+      }
+      if (url.includes('?fields=')) {
+        return new Response(
+          JSON.stringify({
+            properties: { title: 'Pesaê' },
+            sheets: [
+              { properties: { sheetId: 101, title: 'Medicoes' } },
+              { properties: { sheetId: 102, title: 'Perfil' } },
+              { properties: { sheetId: 103, title: 'Habitos' } },
+              { properties: { sheetId: 104, title: 'Preferencias' } },
+              { properties: { sheetId: 105, title: 'Pets' } },
+              { properties: { sheetId: 106, title: 'PesagensPets' } }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('Medicoes!1%3A1')) {
+        return new Response(
+          JSON.stringify({
+            valueRanges: [
+              { values: [[...MEDICOES_SHEET_HEADERS]] },
+              { values: [[...PERFIL_SHEET_HEADERS]] },
+              { values: [['id']] },
+              { values: [[...PREFERENCIAS_SHEET_HEADERS]] },
+              { values: [[...PETS_SHEET_HEADERS]] },
+              { values: [[...PESAGENS_PETS_SHEET_HEADERS]] }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/values:batchGet')) {
+        return new Response(
+          JSON.stringify({
+            valueRanges: [
+              { values: [[...MEDICOES_SHEET_HEADERS]] },
+              { values: [[...PERFIL_SHEET_HEADERS]] },
+              { values: [[...PREFERENCIAS_SHEET_HEADERS]] },
+              {
+                values: [
+                  [...PETS_SHEET_HEADERS],
+                  ['pet-del', 'Thor', 'dog']
+                ]
+              },
+              {
+                values: [
+                  [...PESAGENS_PETS_SHEET_HEADERS],
+                  ['pm-del', 'pet-del', '2026-12-10T10:00:00.000Z', '7.5']
+                ]
+              }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.endsWith(`/${SAMPLE_SPREADSHEET_ID}:batchUpdate`)) {
+        deletePayloads.push(JSON.parse(String(init?.body ?? '{}')));
+        return new Response(JSON.stringify({ replies: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const pullRes = await onRequest({
+      request: new Request('https://pesae.apenasgabs.dev/api/sheets-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'pull', spreadsheetId: SAMPLE_SPREADSHEET_ID })
+      }),
+      env: makeEnv()
+    });
+    expect(pullRes.status).toBe(200);
+    const pullBody = (await pullRes.json()) as {
+      pets: Array<{ id: string }>;
+      petMeasurements: Array<{ id: string }>;
+    };
+    expect(pullBody.pets).toHaveLength(1);
+    expect(pullBody.pets[0].id).toBe('pet-del');
+    expect(pullBody.petMeasurements).toHaveLength(1);
+    expect(pullBody.petMeasurements[0].id).toBe('pm-del');
+
+    const pushRes = await onRequest({
+      request: new Request('https://pesae.apenasgabs.dev/api/sheets-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'push',
+          spreadsheetId: SAMPLE_SPREADSHEET_ID,
+          measurements: [],
+          profiles: [],
+          pets: [{ id: 'pet-new', name: 'Luna', species: 'cat' }],
+          petMeasurements: [{ id: 'pm-new', pet_id: 'pet-new', timestamp: '2026-12-20T09:00:00.000Z', pet_weight_kg: 4.1 }],
+          deletedPets: [{ id: 'pet-del' }],
+          deletedPetMeasurements: [{ id: 'pm-del', pet_id: 'pet-del', timestamp: '2026-12-10T10:00:00.000Z' }]
+        })
+      }),
+      env: makeEnv()
+    });
+    expect(pushRes.status).toBe(200);
+    const pushBody = (await pushRes.json()) as Record<string, unknown>;
+    expect(pushBody).toEqual({
+      ok: true,
+      pushedMeasurements: 0,
+      pushedProfiles: 0,
+      pushedPreferences: 0,
+      deletedMeasurements: 0,
+      pushedPets: 1,
+      pushedPetMeasurements: 1,
+      deletedPets: 1,
+      deletedPetMeasurements: 1
+    });
+    expect(deletePayloads.flatMap((p) => p.requests ?? [])).toEqual([
+      { deleteDimension: { range: { sheetId: 105, dimension: 'ROWS', startIndex: 1, endIndex: 2 } } },
+      { deleteDimension: { range: { sheetId: 106, dimension: 'ROWS', startIndex: 1, endIndex: 2 } } }
+    ]);
   });
 });
