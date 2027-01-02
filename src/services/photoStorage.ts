@@ -1,9 +1,13 @@
-const PHOTO_DB_NAME = 'smart_scale_photos_db';
+const LEGACY_PHOTO_DB_NAME = 'smart_scale_photos_db';
+const PHOTO_DB_NAME = 'pesae_photos_db';
 const PHOTO_DB_VERSION = 1;
 const PHOTO_STORE_NAME = 'measurement_photos';
 const DEFAULT_MAX_DIMENSION = 1280;
 const DEFAULT_QUALITY = 0.78;
 const MAX_INPUT_BYTES = 25 * 1024 * 1024;
+
+const migratedFactories = new WeakSet<IDBFactory>();
+const inFlightMigrations = new WeakMap<IDBFactory, Promise<void>>();
 
 export interface StoredPhotoPayload {
   measurementId: string;
@@ -57,14 +61,14 @@ const getIndexedDbFactory = (): IDBFactory | null => {
   return null;
 };
 
-const openPhotoDatabase = (): Promise<IDBDatabase> => {
+const openPhotoDatabaseByName = (dbName: string): Promise<IDBDatabase> => {
   const factory = getIndexedDbFactory();
   if (!factory) {
     return Promise.reject(new Error('IndexedDB não disponível neste navegador.'));
   }
 
   return new Promise((resolve, reject) => {
-    const request = factory.open(PHOTO_DB_NAME, PHOTO_DB_VERSION);
+    const request = factory.open(dbName, PHOTO_DB_VERSION);
 
     request.onupgradeneeded = () => {
       const db = request.result;
@@ -77,6 +81,165 @@ const openPhotoDatabase = (): Promise<IDBDatabase> => {
     request.onerror = () =>
       reject(request.error ?? new Error('Não foi possível abrir o banco local de fotos.'));
   });
+};
+
+const openExistingLegacyPhotoDatabase = (factory: IDBFactory): Promise<IDBDatabase | null> => {
+  return new Promise((resolve) => {
+    let abortedNewDb = false;
+    try {
+      const request = factory.open(LEGACY_PHOTO_DB_NAME, PHOTO_DB_VERSION);
+      request.onupgradeneeded = (event) => {
+        if (event.oldVersion === 0) {
+          abortedNewDb = true;
+          try {
+            request.transaction?.abort();
+          } catch {
+            // Ignore abort errors on non-existent legacy DB
+          }
+        }
+      };
+      request.onsuccess = () => {
+        if (abortedNewDb) {
+          request.result.close();
+          resolve(null);
+          return;
+        }
+        resolve(request.result);
+      };
+      request.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+};
+
+const deleteLegacyPhotoDatabase = (factory: IDBFactory): Promise<void> => {
+  if (typeof factory.deleteDatabase !== 'function') {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    try {
+      const req = factory.deleteDatabase(LEGACY_PHOTO_DB_NAME);
+      req.onsuccess = () => resolve();
+      req.onerror = () => resolve();
+      req.onblocked = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+};
+
+const runLegacyPhotoMigration = async (factory: IDBFactory): Promise<void> => {
+  try {
+    if (typeof factory.databases === 'function') {
+      const databases = await factory.databases();
+      const hasLegacy = Array.isArray(databases)
+        && databases.some((db) => db?.name === LEGACY_PHOTO_DB_NAME);
+      if (!hasLegacy) {
+        return;
+      }
+    } else if (typeof factory.deleteDatabase !== 'function') {
+      // Minimal environments/mocks without databases() or deleteDatabase() have no legacy DB
+      return;
+    }
+
+    const legacyDb = await openExistingLegacyPhotoDatabase(factory);
+    if (!legacyDb) {
+      return;
+    }
+
+    let legacyPhotos: StoredPhotoPayload[] = [];
+    try {
+      if (legacyDb.objectStoreNames.contains(PHOTO_STORE_NAME)) {
+        legacyPhotos = await new Promise<StoredPhotoPayload[]>((resolve) => {
+          try {
+            const tx = legacyDb.transaction(PHOTO_STORE_NAME, 'readonly');
+            const store = tx.objectStore(PHOTO_STORE_NAME);
+            if (typeof store.getAll !== 'function') {
+              resolve([]);
+              return;
+            }
+            const req = store.getAll();
+            req.onsuccess = () => {
+              const rows = Array.isArray(req.result) ? req.result : [];
+              resolve(
+                rows.filter(
+                  (rec): rec is StoredPhotoPayload =>
+                    Boolean(
+                      rec &&
+                        typeof rec.measurementId === 'string' &&
+                        rec.data instanceof ArrayBuffer
+                    )
+                )
+              );
+            };
+            req.onerror = () => resolve([]);
+          } catch {
+            resolve([]);
+          }
+        });
+      }
+    } finally {
+      legacyDb.close();
+    }
+
+    if (legacyPhotos.length > 0) {
+      const targetDb = await openPhotoDatabaseByName(PHOTO_DB_NAME);
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const tx = targetDb.transaction(PHOTO_STORE_NAME, 'readwrite');
+          const store = tx.objectStore(PHOTO_STORE_NAME);
+
+          for (const photo of legacyPhotos) {
+            const checkReq = store.get(photo.measurementId);
+            checkReq.onsuccess = () => {
+              if (!checkReq.result) {
+                store.put(photo);
+              }
+            };
+          }
+
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error ?? new Error('Erro ao migrar fotos no IndexedDB.'));
+          tx.onabort = () => reject(tx.error ?? new Error('Migração de fotos abortada.'));
+        });
+      } finally {
+        targetDb.close();
+      }
+    }
+
+    await deleteLegacyPhotoDatabase(factory);
+  } catch {
+    // Non-fatal: keep app usable even if legacy DB cleanup fails
+  }
+};
+
+const ensureLegacyPhotoDatabaseMigrated = async (): Promise<void> => {
+  const factory = getIndexedDbFactory();
+  if (!factory || migratedFactories.has(factory)) {
+    return;
+  }
+
+  const existingPromise = inFlightMigrations.get(factory);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const promise = runLegacyPhotoMigration(factory)
+    .then(() => {
+      migratedFactories.add(factory);
+    })
+    .finally(() => {
+      inFlightMigrations.delete(factory);
+    });
+
+  inFlightMigrations.set(factory, promise);
+  return promise;
+};
+
+const openPhotoDatabase = async (): Promise<IDBDatabase> => {
+  await ensureLegacyPhotoDatabaseMigrated();
+  return openPhotoDatabaseByName(PHOTO_DB_NAME);
 };
 
 const runTransaction = async <T>(
@@ -225,6 +388,11 @@ export const compressImageFile = async (
 export const PhotoStorageService = {
   isSupported(): boolean {
     return getIndexedDbFactory() !== null;
+  },
+
+  async migrateLegacyDatabase(): Promise<void> {
+    if (!this.isSupported()) return;
+    await ensureLegacyPhotoDatabaseMigrated();
   },
 
   async savePhotoBlob(

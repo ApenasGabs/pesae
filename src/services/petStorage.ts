@@ -7,8 +7,8 @@ import {
 } from '../types';
 
 const PET_STORAGE_KEYS = {
-  PETS: 'smart_scale_pets',
-  PET_MEASUREMENTS: 'smart_scale_pet_measurements'
+  PETS: 'pesae_pets',
+  PET_MEASUREMENTS: 'pesae_pet_measurements'
 };
 
 const MAX_PET_MEASUREMENTS = 2000;

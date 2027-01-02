@@ -21,45 +21,66 @@ export const MIGRATION_MESSAGE_TYPES = {
 } as const;
 
 export const MIGRATION_LOCAL_STORAGE_KEYS = [
-  'smart_scale_users',
-  'smart_scale_active_user_id',
-  'smart_scale_measurements',
-  'smart_scale_settings',
-  'smart_scale_habit_logs',
-  'smart_scale_fasting_sessions',
-  'smart_scale_habit_modules',
-  'smart_scale_pets',
-  'smart_scale_pet_measurements',
-  'smart_scale_sync_config',
-  'smart_scale_sync_queue',
-  'smart_scale_google_oauth_token',
-  'smart_scale_sheets_ui_include_metrics',
-  'smart_scale_sheets_ui_include_pets'
+  'pesae_users',
+  'pesae_active_user_id',
+  'pesae_measurements',
+  'pesae_settings',
+  'pesae_habit_logs',
+  'pesae_fasting_sessions',
+  'pesae_habit_modules',
+  'pesae_pets',
+  'pesae_pet_measurements',
+  'pesae_sync_config',
+  'pesae_sync_queue',
+  'pesae_google_oauth_token',
+  'pesae_sheets_ui_include_metrics',
+  'pesae_sheets_ui_include_pets'
 ] as const;
 
 export type MigrationStorageKey = (typeof MIGRATION_LOCAL_STORAGE_KEYS)[number];
 
+const LEGACY_TO_MIGRATION_KEY_MAP: Record<string, MigrationStorageKey> = {
+  smart_scale_users: 'pesae_users',
+  smart_scale_active_user_id: 'pesae_active_user_id',
+  smart_scale_measurements: 'pesae_measurements',
+  smart_scale_settings: 'pesae_settings',
+  smart_scale_habit_logs: 'pesae_habit_logs',
+  smart_scale_fasting_sessions: 'pesae_fasting_sessions',
+  smart_scale_habit_modules: 'pesae_habit_modules',
+  smart_scale_pets: 'pesae_pets',
+  smart_scale_pet_measurements: 'pesae_pet_measurements',
+  smart_scale_sync_config: 'pesae_sync_config',
+  smart_scale_sync_queue: 'pesae_sync_queue',
+  smart_scale_google_oauth_token: 'pesae_google_oauth_token',
+  smart_scale_sheets_ui_include_metrics: 'pesae_sheets_ui_include_metrics',
+  smart_scale_sheets_ui_include_pets: 'pesae_sheets_ui_include_pets'
+};
+
+const NEW_TO_LEGACY_KEY_MAP: Partial<Record<MigrationStorageKey, string>> = Object.fromEntries(
+  Object.entries(LEGACY_TO_MIGRATION_KEY_MAP).map(([legacyKey, nextKey]) => [nextKey, legacyKey])
+);
+
 const ALLOWED_KEY_SET = new Set<string>(MIGRATION_LOCAL_STORAGE_KEYS);
 
 const ARRAY_MERGE_KEYS: readonly MigrationStorageKey[] = [
-  'smart_scale_users',
-  'smart_scale_measurements',
-  'smart_scale_habit_logs',
-  'smart_scale_fasting_sessions',
-  'smart_scale_pets',
-  'smart_scale_pet_measurements',
-  'smart_scale_sync_queue'
+  'pesae_users',
+  'pesae_measurements',
+  'pesae_habit_logs',
+  'pesae_fasting_sessions',
+  'pesae_pets',
+  'pesae_pet_measurements',
+  'pesae_sync_queue'
 ];
 
 const DATA_PRESENCE_KEYS: readonly MigrationStorageKey[] = [
-  'smart_scale_users',
-  'smart_scale_measurements',
-  'smart_scale_pets',
-  'smart_scale_pet_measurements',
-  'smart_scale_habit_logs',
-  'smart_scale_fasting_sessions',
-  'smart_scale_settings',
-  'smart_scale_sync_config'
+  'pesae_users',
+  'pesae_measurements',
+  'pesae_pets',
+  'pesae_pet_measurements',
+  'pesae_habit_logs',
+  'pesae_fasting_sessions',
+  'pesae_settings',
+  'pesae_sync_config'
 ];
 
 export interface SerializedMigrationPhoto {
@@ -131,16 +152,26 @@ export const shouldShowLegacyMigrationBanner = (
 
 const isUntouchedDefaultUser = (item: unknown): boolean => isDefaultProfile(item);
 
+const readStorageKeyWithLegacyFallback = (
+  storage: StorageLike,
+  key: MigrationStorageKey
+): string | null => {
+  const current = storage.getItem(key);
+  if (typeof current === 'string') return current;
+  const legacyKey = NEW_TO_LEGACY_KEY_MAP[key];
+  return legacyKey ? storage.getItem(legacyKey) : null;
+};
+
 export const hasMigratableLocalData = (
   storage: StorageLike | null = getDefaultStorage()
 ): boolean => {
   if (!storage) return false;
   for (const key of DATA_PRESENCE_KEYS) {
-    const raw = storage.getItem(key);
+    const raw = readStorageKeyWithLegacyFallback(storage, key);
     if (!raw || raw.trim().length === 0) continue;
     try {
       const parsed = JSON.parse(raw);
-      if (key === 'smart_scale_users' && Array.isArray(parsed)) {
+      if (key === 'pesae_users' && Array.isArray(parsed)) {
         if (parsed.length > 1) return true;
         if (parsed.length === 1 && !isUntouchedDefaultUser(parsed[0])) return true;
         continue;
@@ -206,10 +237,16 @@ export const validateMigrationPayload = (raw: unknown): MigrationPayload | null 
   if (!isPlainRecord(raw.localStorage)) return null;
 
   const filteredStorage: Partial<Record<MigrationStorageKey, string>> = {};
-  for (const [key, value] of Object.entries(raw.localStorage)) {
-    if (!ALLOWED_KEY_SET.has(key)) continue;
+  for (const [rawKey, value] of Object.entries(raw.localStorage)) {
+    const isDirectKey = ALLOWED_KEY_SET.has(rawKey);
+    const mappedKey = isDirectKey
+      ? (rawKey as MigrationStorageKey)
+      : LEGACY_TO_MIGRATION_KEY_MAP[rawKey];
+    if (!mappedKey) continue;
     if (typeof value !== 'string') return null;
-    filteredStorage[key as MigrationStorageKey] = value;
+    if (isDirectKey || !(mappedKey in filteredStorage)) {
+      filteredStorage[mappedKey] = value;
+    }
   }
 
   const photos: SerializedMigrationPhoto[] = [];
@@ -253,7 +290,7 @@ export const collectLocalMigrationPayload = async (
   const data: Partial<Record<MigrationStorageKey, string>> = {};
   if (storage) {
     for (const key of MIGRATION_LOCAL_STORAGE_KEYS) {
-      const value = storage.getItem(key);
+      const value = readStorageKeyWithLegacyFallback(storage, key);
       if (typeof value === 'string') {
         data[key] = value;
       }
@@ -298,7 +335,7 @@ const safeParseArray = (raw: string | null | undefined): Record<string, unknown>
 };
 
 const getItemDedupKey = (key: MigrationStorageKey, item: Record<string, unknown>): string | null => {
-  if (key === 'smart_scale_measurements') {
+  if (key === 'pesae_measurements') {
     const userId = typeof item.userId === 'string' ? item.userId : '';
     const ts = typeof item.timestamp === 'string' ? item.timestamp : '';
     const weight = typeof item.weightKg === 'number' ? String(item.weightKg) : '';
@@ -324,7 +361,7 @@ const mergeArrays = (
   // Se o domínio novo tiver apenas o perfil padrão não editado criado no boot,
   // substitui pelo(s) perfil(is) vindo(s) do domínio legado para não perder customizações.
   const existing =
-    key === 'smart_scale_users' &&
+    key === 'pesae_users' &&
     rawExisting.length === 1 &&
     isUntouchedDefaultUser(rawExisting[0]) &&
     incoming.length > 0
@@ -417,9 +454,9 @@ export const applyMigrationPayload = async (
       if (mode === 'overwrite') {
         storage.setItem(key, incomingRaw);
         const parsed = safeParseArray(incomingRaw);
-        if (key === 'smart_scale_users') usersAdded = parsed.length;
-        if (key === 'smart_scale_measurements') measurementsAdded = parsed.length;
-        if (key === 'smart_scale_pets') petsAdded = parsed.length;
+        if (key === 'pesae_users') usersAdded = parsed.length;
+        if (key === 'pesae_measurements') measurementsAdded = parsed.length;
+        if (key === 'pesae_pets') petsAdded = parsed.length;
         continue;
       }
 
@@ -427,18 +464,18 @@ export const applyMigrationPayload = async (
         const result = mergeArrays(key, storage.getItem(key), incomingRaw);
         storage.setItem(key, JSON.stringify(result.merged));
         duplicatesSkipped += result.duplicatesSkipped;
-        if (key === 'smart_scale_users') usersAdded = result.added;
-        if (key === 'smart_scale_measurements') measurementsAdded = result.added;
-        if (key === 'smart_scale_pets') petsAdded = result.added;
-      } else if (key === 'smart_scale_active_user_id') {
+        if (key === 'pesae_users') usersAdded = result.added;
+        if (key === 'pesae_measurements') measurementsAdded = result.added;
+        if (key === 'pesae_pets') petsAdded = result.added;
+      } else if (key === 'pesae_active_user_id') {
         const currentActiveId = storage.getItem(key);
         if (!currentActiveId || (!hasRealLocalData && currentActiveId === 'default-user')) {
           storage.setItem(key, incomingRaw);
         }
       } else if (
-        key === 'smart_scale_settings' ||
-        key === 'smart_scale_sync_config' ||
-        key === 'smart_scale_habit_modules'
+        key === 'pesae_settings' ||
+        key === 'pesae_sync_config' ||
+        key === 'pesae_habit_modules'
       ) {
         const existingRaw = storage.getItem(key);
         if (!existingRaw) {

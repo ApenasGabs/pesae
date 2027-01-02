@@ -23,8 +23,8 @@ import {
 
 export const LEGACY_SMARTSCALE_SPREADSHEET_TITLE = 'SmartScale - Histórico';
 export const LEGACY_SMARTSCALE_PHOTOS_FOLDER_TITLE = 'SmartScale - Fotos';
-export const SMARTSCALE_SPREADSHEET_TITLE = 'Pesaê - Histórico';
-export const SMARTSCALE_PHOTOS_FOLDER_TITLE = 'Pesaê - Fotos';
+export const PESAE_SPREADSHEET_TITLE = 'Pesaê - Histórico';
+export const PESAE_PHOTOS_FOLDER_TITLE = 'Pesaê - Fotos';
 
 const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DRIVE_FILES_API = 'https://www.googleapis.com/drive/v3/files';
@@ -473,7 +473,7 @@ export class OAuthSheetsProvider implements SyncProvider {
         return {
           spreadsheetId: existingId,
           spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${existingId}/edit`,
-          spreadsheetTitle: meta.properties?.title || SMARTSCALE_SPREADSHEET_TITLE,
+          spreadsheetTitle: meta.properties?.title || PESAE_SPREADSHEET_TITLE,
           sheetNames,
           sheetIds: extractSheetIdsMap(meta),
           created: false
@@ -486,7 +486,7 @@ export class OAuthSheetsProvider implements SyncProvider {
     }
 
     // Busca planilha existente criada anteriormente pelo Pesaê ou SmartScale legado (escopo drive.file)
-    const query = `(name = '${SMARTSCALE_SPREADSHEET_TITLE}' or name = '${LEGACY_SMARTSCALE_SPREADSHEET_TITLE}') and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false`;
+    const query = `(name = '${PESAE_SPREADSHEET_TITLE}' or name = '${LEGACY_SMARTSCALE_SPREADSHEET_TITLE}') and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false`;
     const searchUrl = `${DRIVE_FILES_API}?q=${encodeURIComponent(query)}&fields=files(id,name,webViewLink)&spaces=drive&pageSize=5`;
     const listRes = await googleApiFetch<DriveFilesListResponse>(
       searchUrl,
@@ -513,7 +513,7 @@ export class OAuthSheetsProvider implements SyncProvider {
         spreadsheetId: foundFile.id,
         spreadsheetUrl:
           foundFile.webViewLink || `https://docs.google.com/spreadsheets/d/${foundFile.id}/edit`,
-        spreadsheetTitle: meta.properties?.title || SMARTSCALE_SPREADSHEET_TITLE,
+        spreadsheetTitle: meta.properties?.title || PESAE_SPREADSHEET_TITLE,
         sheetNames,
         sheetIds: extractSheetIdsMap(meta),
         created: false
@@ -529,7 +529,7 @@ export class OAuthSheetsProvider implements SyncProvider {
         method: 'POST',
         body: JSON.stringify({
           properties: {
-            title: SMARTSCALE_SPREADSHEET_TITLE
+            title: PESAE_SPREADSHEET_TITLE
           },
           sheets: requiredTabs.map((title) => ({
             properties: { title }
@@ -563,7 +563,7 @@ export class OAuthSheetsProvider implements SyncProvider {
     return {
       spreadsheetId: newId,
       spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${newId}/edit`,
-      spreadsheetTitle: SMARTSCALE_SPREADSHEET_TITLE,
+      spreadsheetTitle: PESAE_SPREADSHEET_TITLE,
       sheetNames: requiredTabs,
       created: true
     };
@@ -695,7 +695,7 @@ export const uploadProgressPhotoToDrive = async (
 ): Promise<{ fileId: string; folderId: string }> => {
   const token = accessToken ?? (await getValidOAuthAccessToken());
 
-  const folderQuery = `(name = '${SMARTSCALE_PHOTOS_FOLDER_TITLE}' or name = '${LEGACY_SMARTSCALE_PHOTOS_FOLDER_TITLE}') and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
+  const folderQuery = `(name = '${PESAE_PHOTOS_FOLDER_TITLE}' or name = '${LEGACY_SMARTSCALE_PHOTOS_FOLDER_TITLE}') and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
   const folderSearch = await googleApiFetch<DriveFilesListResponse>(
     `${DRIVE_FILES_API}?q=${encodeURIComponent(folderQuery)}&fields=files(id,name)&spaces=drive&pageSize=1`,
     token,
@@ -711,7 +711,7 @@ export const uploadProgressPhotoToDrive = async (
       {
         method: 'POST',
         body: JSON.stringify({
-          name: SMARTSCALE_PHOTOS_FOLDER_TITLE,
+          name: PESAE_PHOTOS_FOLDER_TITLE,
           mimeType: 'application/vnd.google-apps.folder'
         })
       },

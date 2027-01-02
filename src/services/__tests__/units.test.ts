@@ -111,7 +111,7 @@ describe('units & theme & profile services', () => {
   });
 
   it('persiste configurações de unidades, tema e lembretes e migra legado', () => {
-    localStorage.setItem('smart_scale_settings', JSON.stringify({ privacyMode: true }));
+    localStorage.setItem('pesae_settings', JSON.stringify({ privacyMode: true }));
     const migrated = StorageService.getSettings();
     expect(migrated.privacyMode).toBe(true);
     expect(migrated.weightUnit).toBe('kg');

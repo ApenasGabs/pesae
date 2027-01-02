@@ -26,7 +26,7 @@ describe('DomainMigrationBanner', () => {
 
   it('exibe banner no domínio legado quando há dados locais salvos', () => {
     stubBrowserEnv(LEGACY_APP_HOST, {
-      smart_scale_measurements: JSON.stringify([
+      pesae_measurements: JSON.stringify([
         { id: 'm1', userId: 'default-user', weightKg: 70, timestamp: '2026-12-26T10:00:00.000Z' }
       ])
     });
@@ -44,7 +44,7 @@ describe('DomainMigrationBanner', () => {
 
   it('não exibe banner de migração no domínio novo em estado idle', () => {
     stubBrowserEnv(NEW_APP_HOST, {
-      smart_scale_measurements: JSON.stringify([
+      pesae_measurements: JSON.stringify([
         { id: 'm1', userId: 'default-user', weightKg: 70, timestamp: '2026-12-26T10:00:00.000Z' }
       ])
     });

@@ -58,7 +58,7 @@ describe('domainMigration', () => {
     expect(shouldShowLegacyMigrationBanner(LEGACY_APP_HOST, emptyStorage)).toBe(false);
 
     const populatedStorage = createMemoryStorage({
-      smart_scale_users: JSON.stringify([{ id: 'u1', name: 'Ana' }])
+      pesae_users: JSON.stringify([{ id: 'u1', name: 'Ana' }])
     });
     expect(hasMigratableLocalData(populatedStorage)).toBe(true);
     expect(shouldShowLegacyMigrationBanner(LEGACY_APP_HOST, populatedStorage)).toBe(true);
@@ -71,7 +71,7 @@ describe('domainMigration', () => {
       sourceOrigin: LEGACY_APP_ORIGIN,
       exportedAt: '2026-12-26T21:00:00.000Z',
       localStorage: {
-        smart_scale_users: JSON.stringify([{ id: 'u1', name: 'Gabriel' }]),
+        pesae_users: JSON.stringify([{ id: 'u1', name: 'Gabriel' }]),
         evil_injected_key: 'malicious'
       },
       photos: [
@@ -86,7 +86,7 @@ describe('domainMigration', () => {
     });
 
     expect(validated).not.toBeNull();
-    expect(validated?.localStorage.smart_scale_users).toBeTruthy();
+    expect(validated?.localStorage.pesae_users).toBeTruthy();
     expect('evil_injected_key' in (validated?.localStorage ?? {})).toBe(false);
     expect(validated?.photos).toHaveLength(1);
 
@@ -96,7 +96,7 @@ describe('domainMigration', () => {
         version: MIGRATION_PROTOCOL_VERSION,
         sourceOrigin: LEGACY_APP_ORIGIN,
         exportedAt: '2026-12-26T21:00:00.000Z',
-        localStorage: { smart_scale_users: 123 }
+        localStorage: { pesae_users: 123 }
       })
     ).toBeNull();
     expect(
@@ -124,8 +124,8 @@ describe('domainMigration', () => {
       sourceOrigin: LEGACY_APP_ORIGIN,
       exportedAt: '2026-12-26T21:00:00.000Z',
       localStorage: {
-        smart_scale_users: JSON.stringify([{ id: 'u1', name: 'Marina' }]),
-        smart_scale_measurements: JSON.stringify([
+        pesae_users: JSON.stringify([{ id: 'u1', name: 'Marina' }]),
+        pesae_measurements: JSON.stringify([
           { id: 'm1', userId: 'u1', weightKg: 62.5, timestamp: '2026-12-20T08:00:00.000Z' }
         ])
       },
@@ -147,7 +147,7 @@ describe('domainMigration', () => {
       sourceOrigin: LEGACY_APP_ORIGIN,
       exportedAt: '2026-12-26T21:00:00.000Z',
       localStorage: {
-        smart_scale_users: JSON.stringify([{ id: 'u1', name: 'Lucas' }])
+        pesae_users: JSON.stringify([{ id: 'u1', name: 'Lucas' }])
       },
       photos: [
         {
@@ -165,14 +165,14 @@ describe('domainMigration', () => {
     expect(photosOmitted).toBe(true);
     const decoded = await decodeMigrationHash(hash);
     expect(decoded?.photos).toEqual([]);
-    expect(decoded?.localStorage.smart_scale_users).toBe(payload.localStorage.smart_scale_users);
+    expect(decoded?.localStorage.pesae_users).toBe(payload.localStorage.pesae_users);
   });
 
   it('detecta conflito e faz merge sem duplicar pesagens', async () => {
     const existingStorage = createMemoryStorage({
-      smart_scale_users: JSON.stringify([{ id: 'u1', name: 'Ana' }]),
-      smart_scale_active_user_id: 'u1',
-      smart_scale_measurements: JSON.stringify([
+      pesae_users: JSON.stringify([{ id: 'u1', name: 'Ana' }]),
+      pesae_active_user_id: 'u1',
+      pesae_measurements: JSON.stringify([
         { id: 'm1', userId: 'u1', weightKg: 60.0, timestamp: '2026-12-20T08:00:00.000Z' }
       ])
     });
@@ -182,12 +182,12 @@ describe('domainMigration', () => {
       sourceOrigin: LEGACY_APP_ORIGIN,
       exportedAt: '2026-12-26T21:00:00.000Z',
       localStorage: {
-        smart_scale_users: JSON.stringify([
+        pesae_users: JSON.stringify([
           { id: 'u1', name: 'Ana' },
           { id: 'u2', name: 'Beto' }
         ]),
-        smart_scale_active_user_id: 'u2',
-        smart_scale_measurements: JSON.stringify([
+        pesae_active_user_id: 'u2',
+        pesae_measurements: JSON.stringify([
           // Duplicata por timestamp + peso mesmo com id diferente
           { id: 'm1-legacy', userId: 'u1', weightKg: 60.0, timestamp: '2026-12-20T08:00:00.000Z' },
           // Nova pesagem
@@ -207,16 +207,16 @@ describe('domainMigration', () => {
     expect(summary.usersAdded).toBe(1);
     expect(summary.measurementsAdded).toBe(1);
     expect(summary.duplicatesSkipped).toBe(2);
-    expect(existingStorage.getItem('smart_scale_active_user_id')).toBe('u1');
+    expect(existingStorage.getItem('pesae_active_user_id')).toBe('u1');
 
-    const mergedMeasurements = JSON.parse(existingStorage.getItem('smart_scale_measurements') || '[]');
+    const mergedMeasurements = JSON.parse(existingStorage.getItem('pesae_measurements') || '[]');
     expect(mergedMeasurements).toHaveLength(2);
   });
 
   it('sobrescreve dados locais quando o usuário escolhe modo overwrite', async () => {
     const existingStorage = createMemoryStorage({
-      smart_scale_users: JSON.stringify([{ id: 'u-old', name: 'Antigo' }]),
-      smart_scale_active_user_id: 'u-old'
+      pesae_users: JSON.stringify([{ id: 'u-old', name: 'Antigo' }]),
+      pesae_active_user_id: 'u-old'
     });
 
     const incoming: MigrationPayload = {
@@ -224,8 +224,8 @@ describe('domainMigration', () => {
       sourceOrigin: LEGACY_APP_ORIGIN,
       exportedAt: '2026-12-26T21:00:00.000Z',
       localStorage: {
-        smart_scale_users: JSON.stringify([{ id: 'u-new', name: 'Novo' }]),
-        smart_scale_active_user_id: 'u-new'
+        pesae_users: JSON.stringify([{ id: 'u-new', name: 'Novo' }]),
+        pesae_active_user_id: 'u-new'
       },
       photos: []
     };
@@ -237,15 +237,15 @@ describe('domainMigration', () => {
 
     expect(summary.mode).toBe('overwrite');
     expect(summary.usersAdded).toBe(1);
-    expect(existingStorage.getItem('smart_scale_active_user_id')).toBe('u-new');
-    expect(JSON.parse(existingStorage.getItem('smart_scale_users') || '[]')).toEqual([
+    expect(existingStorage.getItem('pesae_active_user_id')).toBe('u-new');
+    expect(JSON.parse(existingStorage.getItem('pesae_users') || '[]')).toEqual([
       { id: 'u-new', name: 'Novo' }
     ]);
   });
 
   it('ignora perfil default-user não customizado e importa perfil customizado sem falso conflito', async () => {
     const untouchedTargetStorage = createMemoryStorage({
-      smart_scale_users: JSON.stringify([
+      pesae_users: JSON.stringify([
         {
           id: 'default-user',
           name: 'Meu Perfil',
@@ -257,7 +257,7 @@ describe('domainMigration', () => {
           createdAt: '2026-12-26T21:00:00.000Z'
         }
       ]),
-      smart_scale_active_user_id: 'default-user'
+      pesae_active_user_id: 'default-user'
     });
 
     expect(hasMigratableLocalData(untouchedTargetStorage)).toBe(false);
@@ -268,7 +268,7 @@ describe('domainMigration', () => {
       sourceOrigin: LEGACY_APP_ORIGIN,
       exportedAt: '2026-12-26T21:05:00.000Z',
       localStorage: {
-        smart_scale_users: JSON.stringify([
+        pesae_users: JSON.stringify([
           {
             id: 'default-user',
             name: 'Gabriel',
@@ -280,8 +280,8 @@ describe('domainMigration', () => {
             createdAt: '2026-01-01T00:00:00.000Z'
           }
         ]),
-        smart_scale_active_user_id: 'default-user',
-        smart_scale_habit_modules: JSON.stringify({ 'default-user': ['water', 'fasting'] })
+        pesae_active_user_id: 'default-user',
+        pesae_habit_modules: JSON.stringify({ 'default-user': ['water', 'fasting'] })
       },
       photos: []
     };
@@ -294,11 +294,49 @@ describe('domainMigration', () => {
     });
 
     expect(summary.usersAdded).toBe(1);
-    const savedUsers = JSON.parse(untouchedTargetStorage.getItem('smart_scale_users') || '[]');
+    const savedUsers = JSON.parse(untouchedTargetStorage.getItem('pesae_users') || '[]');
     expect(savedUsers).toHaveLength(1);
     expect(savedUsers[0].name).toBe('Gabriel');
-    expect(JSON.parse(untouchedTargetStorage.getItem('smart_scale_habit_modules') || '{}')).toEqual({
+    expect(JSON.parse(untouchedTargetStorage.getItem('pesae_habit_modules') || '{}')).toEqual({
       'default-user': ['water', 'fasting']
+    });
+  });
+
+  it('aceita payloads legados smart_scale_* vindos de scale.apenasgabs.dev e converte para pesae_*', async () => {
+    const validated = validateMigrationPayload({
+      version: MIGRATION_PROTOCOL_VERSION,
+      sourceOrigin: LEGACY_APP_ORIGIN,
+      exportedAt: '2026-12-26T21:00:00.000Z',
+      localStorage: {
+        smart_scale_users: JSON.stringify([{ id: 'u1', name: 'Gabriel' }]),
+        smart_scale_active_user_id: 'u1',
+        smart_scale_measurements: JSON.stringify([
+          { id: 'm1', userId: 'u1', weightKg: 72.5, timestamp: '2026-12-20T08:00:00.000Z' }
+        ]),
+        smart_scale_settings: JSON.stringify({ themeMode: 'dark' }),
+        evil_injected_key: 'malicious'
+      },
+      photos: []
+    });
+
+    expect(validated).not.toBeNull();
+    expect(validated?.localStorage.pesae_users).toBeTruthy();
+    expect(validated?.localStorage.pesae_measurements).toBeTruthy();
+    expect('smart_scale_users' in (validated?.localStorage ?? {})).toBe(false);
+    expect('evil_injected_key' in (validated?.localStorage ?? {})).toBe(false);
+
+    const targetStorage = createMemoryStorage();
+    const summary = await applyMigrationPayload(validated!, 'merge', {
+      storage: targetStorage,
+      persistPhotos: false
+    });
+
+    expect(summary.usersAdded).toBe(1);
+    expect(summary.measurementsAdded).toBe(1);
+    expect(targetStorage.getItem('pesae_active_user_id')).toBe('u1');
+    expect(targetStorage.getItem('smart_scale_users')).toBeNull();
+    expect(JSON.parse(targetStorage.getItem('pesae_settings') || '{}')).toEqual({
+      themeMode: 'dark'
     });
   });
 });

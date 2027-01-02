@@ -1,9 +1,9 @@
 # 📱 Pesaê - Bioimpedância & Web Bluetooth
 
-[![Release & Deploy](https://github.com/ApenasGabs/smart-scale-pwa/actions/workflows/release.yml/badge.svg)](https://github.com/ApenasGabs/smart-scale-pwa/actions/workflows/release.yml)
+[![Release & Deploy](https://github.com/ApenasGabs/pesae/actions/workflows/release.yml/badge.svg)](https://github.com/ApenasGabs/pesae/actions/workflows/release.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![PWA Ready](https://img.shields.io/badge/PWA-Offline--First-0d9488.svg)](https://scale.apenasgabs.dev)
-[![Production](https://img.shields.io/badge/Production-scale.apenasgabs.dev-success.svg)](https://scale.apenasgabs.dev)
+[![PWA Ready](https://img.shields.io/badge/PWA-Offline--First-0d9488.svg)](https://pesae.apenasgabs.dev)
+[![Production](https://img.shields.io/badge/Production-pesae.apenasgabs.dev-success.svg)](https://pesae.apenasgabs.dev)
 
 > **Progressive Web App (PWA)** de código aberto para leitura e sincronização de balanças corporais inteligentes Bluetooth (protocolos Chipsea / OKOK e Bluetooth SIG padrão), com cálculo científico de bioimpedância, 100% offline e privacidade total.
 
@@ -44,8 +44,8 @@ O repositório utiliza **GitHub Actions** (`.github/workflows/release.yml`) para
 ## 💻 Desenvolvimento Local
 ```bash
 # Clonar o repositório
-git clone https://github.com/ApenasGabs/smart-scale-pwa.git
-cd smart-scale-pwa
+git clone https://github.com/ApenasGabs/pesae.git
+cd pesae
 
 # Instalar dependências
 npm install --include=dev

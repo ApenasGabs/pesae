@@ -21,13 +21,13 @@ import { parseSpreadsheetInput, SpreadsheetCell } from './okokSpreadsheet';
 import { normalizeGlassOpacity } from '../styles/tokens';
 
 const STORAGE_KEYS = {
-  USERS: 'smart_scale_users',
-  ACTIVE_USER_ID: 'smart_scale_active_user_id',
-  MEASUREMENTS: 'smart_scale_measurements',
-  SETTINGS: 'smart_scale_settings',
-  HABIT_LOGS: 'smart_scale_habit_logs',
-  FASTING_SESSIONS: 'smart_scale_fasting_sessions',
-  HABIT_MODULES: 'smart_scale_habit_modules'
+  USERS: 'pesae_users',
+  ACTIVE_USER_ID: 'pesae_active_user_id',
+  MEASUREMENTS: 'pesae_measurements',
+  SETTINGS: 'pesae_settings',
+  HABIT_LOGS: 'pesae_habit_logs',
+  FASTING_SESSIONS: 'pesae_fasting_sessions',
+  HABIT_MODULES: 'pesae_habit_modules'
 };
 
 const DEFAULT_REMINDERS: ReminderPreferences = {
