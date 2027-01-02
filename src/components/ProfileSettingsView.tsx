@@ -776,14 +776,14 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
               </a>
             </div>
 
-            <div className="pt-2 border-t border-border flex items-center justify-between text-xs text-text-muted">
+            <div className="pt-1 -mb-2 border-t border-border flex items-center justify-between gap-2 text-xs text-text-muted">
               <span>Distribuído via GitHub Releases</span>
               <a
                 href={ANDROID_APK_RELEASES_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="about-apk-releases-link"
-                className="inline-flex items-center gap-1 font-semibold text-brand dark:text-text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded"
+                className="min-h-[44px] px-2 -mr-2 inline-flex items-center gap-1 shrink-0 font-semibold text-brand dark:text-text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded"
               >
                 Ver releases
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />

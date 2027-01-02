@@ -302,6 +302,7 @@ describe('ProfileSettingsView e Perfil › Balança (APE-2244 / APE-972)', () =>
     );
     expect(aboutHtml).toContain('data-testid="about-apk-releases-link"');
     expect(aboutHtml).toContain('href="https://github.com/ApenasGabs/pesae/releases/latest"');
+    expect(aboutHtml).toMatch(/data-testid="about-apk-releases-link"[^>]*min-h-\[44px\]|min-h-\[44px\][^>]*data-testid="about-apk-releases-link"/);
 
     const alignedNativeHtml = renderToStaticMarkup(
       <ProfileSettingsView
