@@ -3,7 +3,7 @@
 > **Projeto no FigCraft Hub (`Kraken Studio`):** `pesae` (`dcf82294-55e9-48da-a2f0-f395e7885415`)  
 > **FigCraft Hub:** [`Pesaê — Protótipo Oficial`](https://design.apenasgabs.dev/files/5425c075-34ee-4130-81f6-352fefaf325c)  
 > **Arquivo FigCraft:** [`pesae-prototipo-oficial.figcraft`](./pesae-prototipo-oficial.figcraft)  
-> **Estrutura:** **8 páginas (`00` a `07`)** · **172 frames** · **8.409 nós** · **45 variables (Light / Dark / Vidro)** · **1 effect style (`glass`)** · **3 component sets (`BottomNav`, `BottomBar`, `BackButton`)**
+> **Estrutura:** **9 páginas (`00` a `08`)** · **187 frames** · **9.971 nós** · **45 variables (Light / Dark / Vidro)** · **1 effect style (`glass`)** · **3 component sets (`BottomNav`, `BottomBar`, `BackButton`)**
 
 ---
 
@@ -55,7 +55,7 @@ Baseado no arquivo oficial tokens-first revisado pelo Board (Light, Dark e varia
   - Grade de `4 px` (margem lateral `16 px`, espaço entre seções `24 px`).
   - Alvo de toque mínimo `44×44 px` com `>= 8 px` de espaçamento.
   - Raios: `8 px` em linhas/inputs, `12 px` em cards/botões, `24 px` no topo de folhas, círculo em avatares.
-  - Cobertura de telas mobile `412×915` e bottom-sheets `360×680` em variantes Light, Dark e Vidro (`glass`).
+  - Cobertura de telas mobile (`412×915`, `375×812`), bottom-sheets `360×680` e modal desktop 2 colunas `1440×900` em variantes Light, Dark e Vidro (`glass`).
 
 ---
 
@@ -67,11 +67,12 @@ Execução via MCP `figcraft` (`design.audit` com `preset: recommended`, `scope:
 | :--- | :--- | :--- |
 | `00 — Guia de cores e tipografia (para IA)` | Tokens Light/Dark, tipografia, espaçamento e diretrizes | [pagina-00.png](./telas/pagina-00.png) |
 | `01 — v2 · Home mobile (412×915)` | Home claro/escuro/vidro, sem balança, folha de ações e resumo de mudanças | [pagina-01.png](./telas/pagina-01.png) |
-| `02 — v2 · Demais telas (412×915)` | Histórico, Relatório, Perfil, Balança, Pesagem, Manual, Pets, Tara, CSV e Sheets (normal + vidro) | [pagina-02.png](./telas/pagina-02.png) |
+| `02 — v2 · Demais telas (412×915)` | Histórico, Relatório, Perfil, Balança, Pesagem, Manual, Pets (+ `Gráfico e histórico ›`), Detalhe do pet (Thor + Vazio), Tara, CSV e Sheets (normal + vidro) | [pagina-02.png](./telas/pagina-02.png) |
 | `03 — v2 · Abas Principais (SCR-01..12)` | Telas `SCR-01`..`SCR-12` (`360×680` Light, Dark e Vidro) | [pagina-03.png](./telas/pagina-03.png) |
-| `04 — v2 · Modais & Sheets (MOD-01..08, SH-01)` | Modais `MOD-01`..`MOD-08` + `SH-01` (`360×680` Light, Dark e Vidro) | [pagina-04.png](./telas/pagina-04.png) |
+| `04 — v2 · Modais & Sheets (MOD-01..09b, SH-01)` | Modais `MOD-01`..`MOD-09b` (inclui Detalhe & Gráfico do Pet, Estado Vazio e Filtro Data) + `SH-01` (`360×680` Light, Dark e Vidro) | [pagina-04.png](./telas/pagina-04.png) |
 | `05 — v2 · Fluxos & Banners (FLW-01..06, BNR-01..03)` | Fluxos `FLW-01`..`FLW-06` + banners `BNR-01`..`BNR-03` (`360×680` Light, Dark e Vidro) | [pagina-05.png](./telas/pagina-05.png) |
 | `06 — Componentes` | Component sets reutilizáveis (`BottomNav`, `BottomBar`, `BackButton`) | [pagina-06.png](./telas/pagina-06.png) |
 | `07 — Notas — Antes (referência)` | Notas de referência V1 (`Antes`) e decisões de reconstrução | [pagina-07.png](./telas/pagina-07.png) |
+| `08 — v2 · Detalhe do Pet Responsivo (375×812 & 1440×900)` | Detalhe & Gráfico do Pet responsivo em mobile padrão (`375×812`) e modal desktop 2 colunas (`1440×900`) — Light & Dark ([`#111`](https://github.com/ApenasGabs/pesae/issues/111)) | [pagina-08.png](./telas/pagina-08.png) |
 
-> **Nota da auditoria `design.audit` (`recommended`):** após a renomeação para `Pesaê`, o arquivo foi verificado com `figcraft-cli diff` confirmando **paridade estrutural 100% preservada** (`8.409` nós, `45` variables, `9.340` bindings, `132` effects, `172` frames). Os achados pré-existentes da auditoria automática (`240` `high` — `149` de contraste com `brand #1D63ED` sobre superfícies escuras/tint e `91` de `layout.text-overflow` com fontes `Big Shoulders` / `Schibsted Grotesk` usando fallback `Inter` no ambiente headless; `1` `medium` de `type.sizes`) pertencem ao design original do Board e foram preservados sem alteração de layout ou tokens.
+> **Nota da auditoria `design.audit` (`recommended`):** os **15 novos frames** do fluxo **Detalhe & Gráfico do Pet** (`MOD-09`, `MOD-09b`, `Detalhe do pet` `412×915` e Página `08` `375×812` / `1440×900`) obtiveram **0 achados `high` e 0 `medium`** (`1.441` nós verificados; `tokens` Light/Dark com contraste WCAG >= 4.5:1 em pílulas, links, badges e botões). No escopo global do documento (`9.597` nós reportados no audit completo, `9.971` nós no `figcraft-cli info`), restam apenas os achados pré-existentes do protótipo base (`239` `high` e `1` `medium`, ligados a tokens `#1D63ED` em superfícies escuras de telas anteriores e fallback tipográfico headless).
