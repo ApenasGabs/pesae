@@ -55,6 +55,17 @@ export const resolveVersionManifestUrl = (): string => {
 };
 
 /**
+ * Resolves the APK download URL from an OTA check result, ensuring HTTPS
+ * and falling back to the canonical GitHub latest release APK URL.
+ */
+export const resolveApkDownloadUrl = (
+  otaResult?: Pick<OtaCheckResult, 'apkUrl' | 'remote'> | null
+): string => {
+  const candidate = otaResult?.apkUrl ?? otaResult?.remote?.apkUrl;
+  return isSafeHttpsUrl(candidate) ? candidate.trim() : DEFAULT_APK_DOWNLOAD_URL;
+};
+
+/**
  * Compares two dot-separated version strings (e.g. "1.2.0" vs "1.1.9").
  * Returns > 0 if a > b, < 0 if a < b, 0 if equal.
  */
