@@ -84,6 +84,7 @@ interface DashboardHomeProps {
   onAddPet?: () => void;
   onEditPet?: (pet: PetProfile) => void;
   onWeighPet?: (petId?: string) => void;
+  onSelectPet?: (pet: PetProfile) => void;
   onDeletePetMeasurement?: (recordId: string) => void;
 }
 
@@ -135,6 +136,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
   onAddPet = noopFn,
   onEditPet = noopFn,
   onWeighPet = noopFn,
+  onSelectPet = noopFn,
   onDeletePetMeasurement = noopFn
 }) => {
   const [showLiveGauge, setShowLiveGauge] = useState(false);
@@ -561,6 +563,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
         onAddPet={onAddPet}
         onEditPet={onEditPet}
         onWeighPet={onWeighPet}
+        onSelectPet={onSelectPet}
         onDeletePetMeasurement={onDeletePetMeasurement}
       />
 

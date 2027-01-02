@@ -81,6 +81,8 @@ describe('Pets UI (PetsSection, PetProfileModal & QuickActionSheet)', () => {
     );
 
     expect(html).toContain('data-testid="pet-card-pet-thor"');
+    expect(html).toContain('data-testid="pet-detail-trigger-pet-thor"');
+    expect(html).toContain('Ver gráfico');
     expect(html).toContain('Thor');
     expect(html).toContain('7,7 kg');
     expect(html).toContain('+0,3 kg');

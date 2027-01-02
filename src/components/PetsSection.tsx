@@ -5,7 +5,7 @@ import {
   getPetWeightDelta
 } from '../services/petStorage';
 import { formatWeightPtBr } from '../services/units';
-import { PawPrint, Plus, Scale } from 'lucide-react';
+import { ChevronRight, PawPrint, Plus, Scale } from 'lucide-react';
 
 interface PetsSectionProps {
   pets: PetProfile[];
@@ -15,7 +15,8 @@ interface PetsSectionProps {
   onAddPet: () => void;
   onEditPet: (pet: PetProfile) => void;
   onWeighPet: (petId?: string) => void;
-  onDeletePetMeasurement: (recordId: string) => void;
+  onSelectPet?: (pet: PetProfile) => void;
+  onDeletePetMeasurement?: (recordId: string) => void;
 }
 
 export const PetsSection: React.FC<PetsSectionProps> = ({
@@ -25,7 +26,8 @@ export const PetsSection: React.FC<PetsSectionProps> = ({
   weightUnit,
   onAddPet,
   onEditPet,
-  onWeighPet
+  onWeighPet,
+  onSelectPet
 }) => {
   return (
     <section
@@ -99,43 +101,62 @@ export const PetsSection: React.FC<PetsSectionProps> = ({
               <div
                 key={pet.id}
                 data-testid={`pet-card-${pet.id}`}
-                className="py-3.5 flex items-center justify-between gap-3"
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest('button')) return;
+                  onSelectPet?.(pet);
+                }}
+                className="py-3.5 flex items-center justify-between gap-3 cursor-pointer"
               >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-10 h-10 rounded-xl bg-warning-tint text-warning flex items-center justify-center shrink-0">
-                    <PawPrint className="w-5 h-5" strokeWidth={2} />
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <p className="text-base font-semibold text-text-primary truncate">
-                      {pet.name}
-                    </p>
-                    <p className="text-sm font-medium text-text-secondary truncate">
-                      {weightPart}
-                      {deltaPart}
-                      {goalPart}
-                    </p>
-                    {nextDate ? (
-                      <p className="text-xs font-medium text-text-muted">
-                        Próxima pesagem{' '}
-                        {nextDate.toLocaleDateString('pt-BR', {
-                          day: '2-digit',
-                          month: '2-digit'
-                        })}
+                <div className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => onSelectPet?.(pet)}
+                    data-testid={`pet-detail-trigger-${pet.id}`}
+                    aria-label={`Ver gráfico e histórico de ${pet.name}`}
+                    className="w-full min-h-[44px] flex items-center gap-3 text-left rounded-xl py-0.5 hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-warning-tint text-warning flex items-center justify-center shrink-0">
+                      <PawPrint className="w-5 h-5" strokeWidth={2} />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-base font-semibold text-text-primary truncate">
+                          {pet.name}
+                        </p>
+                        <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand dark:text-text-primary shrink-0">
+                          Ver gráfico
+                          <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium text-text-secondary truncate">
+                        {weightPart}
+                        {deltaPart}
+                        {goalPart}
                       </p>
-                    ) : (
-                      <p className="text-xs font-medium text-text-muted flex flex-wrap items-center gap-1">
-                        <span>Sem lembrete ·</span>
-                        <button
-                          type="button"
-                          onClick={() => onEditPet(pet)}
-                          aria-label={`Criar lembrete de ${pet.name}`}
-                          className="min-h-[44px] inline-flex items-center text-sm font-semibold text-brand dark:text-text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded"
-                        >
-                          Criar lembrete
-                        </button>
-                      </p>
-                    )}
-                  </div>
+                      {nextDate && (
+                        <p className="text-xs font-medium text-text-muted">
+                          Próxima pesagem{' '}
+                          {nextDate.toLocaleDateString('pt-BR', {
+                            day: '2-digit',
+                            month: '2-digit'
+                          })}
+                        </p>
+                      )}
+                    </div>
+                  </button>
+                  {!nextDate && (
+                    <p className="pl-[52px] text-xs font-medium text-text-muted flex flex-wrap items-center gap-1">
+                      <span>Sem lembrete ·</span>
+                      <button
+                        type="button"
+                        onClick={() => onEditPet(pet)}
+                        aria-label={`Criar lembrete de ${pet.name}`}
+                        className="min-h-[44px] inline-flex items-center text-sm font-semibold text-brand dark:text-text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded"
+                      >
+                        Criar lembrete
+                      </button>
+                    </p>
+                  )}
                 </div>
 
                 <button

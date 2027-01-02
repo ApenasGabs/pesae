@@ -192,6 +192,8 @@ describe('Pesagem (andamento, resultado, manual) e Pets (APE-2245)', () => {
     expect(petsHtml).toContain('bg-surface glass-surface border border-border');
     expect(petsHtml).toContain('Pesagem de cães e gatos no colo');
     expect(petsHtml).toContain('Thor');
+    expect(petsHtml).toContain('data-testid="pets-view-detail-pet-thor"');
+    expect(petsHtml).toContain('Gráfico e histórico');
     expect(petsHtml).toContain('Cão · 24,6 kg');
     expect(petsHtml).toContain('-0,2 kg em 30 dias');
     expect(petsHtml).toContain('Pesar Thor');

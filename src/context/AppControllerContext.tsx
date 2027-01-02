@@ -110,6 +110,9 @@ export interface AppControllerValue {
   setIsPetProfileModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   editingPet: PetProfile | null;
   setEditingPet: React.Dispatch<React.SetStateAction<PetProfile | null>>;
+  selectedPetDetailId: string | null;
+  setSelectedPetDetailId: React.Dispatch<React.SetStateAction<string | null>>;
+  selectedPetForDetail: PetProfile | null;
   activeHabitType: HabitModalMode;
   setActiveHabitType: React.Dispatch<React.SetStateAction<HabitModalMode>>;
   activeMealType: MealType;
@@ -223,6 +226,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
   const [isPetProfileModalOpen, setIsPetProfileModalOpen] = useState(false);
   const [editingPet, setEditingPet] = useState<PetProfile | null>(null);
+  const [selectedPetDetailId, setSelectedPetDetailId] = useState<string | null>(null);
   const pendingWeighAfterPetCreateRef = useRef<boolean>(false);
   const [weighingFlow, setWeighingFlow] = useState<WeighingFlowState>({ stage: 'closed' });
   const weighingFlowStageRef = useRef<'closed' | 'in_progress' | 'result'>('closed');
@@ -872,6 +876,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isUserModalOpen,
         isTrendChartOpen,
         isPetProfileModalOpen,
+        isPetDetailModalOpen: Boolean(selectedPetDetailId),
         hasActiveHabit: activeHabitType !== null,
         localOverlayId: activeLocalOverlayId
       })
@@ -890,6 +895,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       isUserModalOpen,
       isTrendChartOpen,
       isPetProfileModalOpen,
+      selectedPetDetailId,
       activeHabitType,
       activeLocalOverlayId
     ]
@@ -935,6 +941,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!willOpenPetModal) {
         setEditingPet(null);
         pendingWeighAfterPetCreateRef.current = false;
+      }
+
+      if (nextSnapshot.openModal !== 'pet-detail') {
+        setSelectedPetDetailId(null);
       }
 
       if (nextSnapshot.openModal !== 'habit-quick-log') {
@@ -1038,6 +1048,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsPetProfileModalOpen,
     editingPet,
     setEditingPet,
+    selectedPetDetailId,
+    setSelectedPetDetailId,
+    selectedPetForDetail:
+      pets.find((p) => p.id === selectedPetDetailId) ?? null,
     activeHabitType,
     setActiveHabitType,
     activeMealType,

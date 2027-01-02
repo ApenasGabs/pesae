@@ -8,6 +8,7 @@ export type NavModalId =
   | 'user'
   | 'trend-chart'
   | 'pet-profile'
+  | 'pet-detail'
   | 'habit-quick-log'
   | 'history-comparison'
   | 'photo-lightbox';
@@ -69,6 +70,7 @@ export interface ModalFlagsInput {
   isUserModalOpen: boolean;
   isTrendChartOpen: boolean;
   isPetProfileModalOpen: boolean;
+  isPetDetailModalOpen?: boolean;
   hasActiveHabit: boolean;
   localOverlayId?: NavModalId | null;
 }
@@ -84,6 +86,7 @@ export const resolveTopModal = (input: ModalFlagsInput): NavModalId | null => {
   if (input.isUserModalOpen) return 'user';
   if (input.isTrendChartOpen) return 'trend-chart';
   if (input.isPetProfileModalOpen) return 'pet-profile';
+  if (input.isPetDetailModalOpen) return 'pet-detail';
   if (input.hasActiveHabit) return 'habit-quick-log';
   return null;
 };

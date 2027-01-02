@@ -2,7 +2,7 @@ import React from 'react';
 import { PetProfile, PetWeightRecord, WeightUnit } from '../types';
 import { PET_SPECIES_LABELS } from '../services/petStorage';
 import { formatWeight } from '../services/units';
-import { PawPrint } from 'lucide-react';
+import { ChevronRight, PawPrint } from 'lucide-react';
 import { BackButton } from './BackButton';
 
 export interface PetsViewProps {
@@ -14,6 +14,7 @@ export interface PetsViewProps {
   onAddPet: () => void;
   onEditPet: (pet: PetProfile) => void;
   onWeighPet: (petId: string) => void;
+  onSelectPet?: (pet: PetProfile) => void;
 }
 
 const get30DayPetDelta = (records: PetWeightRecord[]): number | null => {
@@ -34,7 +35,8 @@ export const PetsView: React.FC<PetsViewProps> = ({
   onBack,
   onAddPet,
   onEditPet,
-  onWeighPet
+  onWeighPet,
+  onSelectPet
 }) => {
   return (
     <div data-testid="pets-view" className="space-y-6 animate-fade-in">
@@ -86,9 +88,19 @@ export const PetsView: React.FC<PetsViewProps> = ({
               <article
                 key={pet.id}
                 data-testid={`pets-view-card-${pet.id}`}
-                className="p-4 rounded-xl bg-surface glass-surface border border-border space-y-4"
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest('button')) return;
+                  onSelectPet?.(pet);
+                }}
+                className="p-4 rounded-xl bg-surface glass-surface border border-border space-y-4 cursor-pointer"
               >
-                <div className="flex items-start gap-3.5">
+                <button
+                  type="button"
+                  onClick={() => onSelectPet?.(pet)}
+                  data-testid={`pets-view-detail-${pet.id}`}
+                  aria-label={`Ver gráfico e histórico de ${pet.name}`}
+                  className="w-full min-h-[44px] flex items-start gap-3.5 text-left rounded-xl hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
                   <div
                     aria-hidden="true"
                     className="w-14 h-14 rounded-full bg-brand-tint text-brand dark:text-text-primary flex items-center justify-center shrink-0"
@@ -97,9 +109,15 @@ export const PetsView: React.FC<PetsViewProps> = ({
                   </div>
 
                   <div className="min-w-0 flex-1 space-y-1">
-                    <h2 className="text-xl font-bold text-text-primary truncate">
-                      {pet.name}
-                    </h2>
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-xl font-bold text-text-primary truncate">
+                        {pet.name}
+                      </h2>
+                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand dark:text-text-primary shrink-0">
+                        Gráfico e histórico
+                        <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </span>
+                    </div>
                     <p className="text-sm font-medium text-text-muted">
                       {speciesLabel} · {weightLabel}
                     </p>
@@ -117,7 +135,7 @@ export const PetsView: React.FC<PetsViewProps> = ({
                       </p>
                     )}
                   </div>
-                </div>
+                </button>
 
                 <div className="flex items-center gap-2">
                   <button

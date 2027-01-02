@@ -136,10 +136,23 @@ describe('navigationHistory — pilha, prioridade de Voltar e History API', () =
         isUserModalOpen: false,
         isTrendChartOpen: false,
         isPetProfileModalOpen: false,
+        isPetDetailModalOpen: true,
         hasActiveHabit: false,
         localOverlayId: 'photo-lightbox'
       })
     ).toBe('photo-lightbox');
+
+    expect(
+      resolveTopModal({
+        isActionSheetOpen: false,
+        isManualWeightOpen: false,
+        isUserModalOpen: false,
+        isTrendChartOpen: false,
+        isPetProfileModalOpen: false,
+        isPetDetailModalOpen: true,
+        hasActiveHabit: false
+      })
+    ).toBe('pet-detail');
   });
 
   it('segue a prioridade estrita: modal > fullscreen/detalhe > subtela Perfil > aba secundária > home', () => {
@@ -149,6 +162,7 @@ describe('navigationHistory — pilha, prioridade de Voltar e History API', () =
       'user',
       'trend-chart',
       'pet-profile',
+      'pet-detail',
       'habit-quick-log',
       'history-comparison',
       'photo-lightbox'
