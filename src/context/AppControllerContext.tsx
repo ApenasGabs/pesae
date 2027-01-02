@@ -22,6 +22,8 @@ import {
   MeasurementRecord,
   PetProfile,
   PetWeightRecord,
+  ProfileConflictContext,
+  ProfileConflictDecision,
   SyncStatus,
   UserProfile
 } from '../types';
@@ -90,6 +92,8 @@ export interface AppControllerValue {
   setIsSyncModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
 
   // Modais e sheets
+  pendingProfileConflict: ProfileConflictContext | null;
+  resolveProfileConflict: (decision: ProfileConflictDecision) => void;
   isUserModalOpen: boolean;
   setIsUserModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   userModalCreateNew: boolean;
@@ -227,6 +231,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
   const [isImportExportOpen, setIsImportExportOpen] = useState(false);
   const [isBioimpedanceGuideOpen, setIsBioimpedanceGuideOpen] = useState(false);
+  const [pendingProfileConflict, setPendingProfileConflict] =
+    useState<ProfileConflictContext | null>(null);
+  const pendingProfileConflictResolverRef = useRef<
+    ((decision: ProfileConflictDecision) => void) | null
+  >(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(sheetsSyncService.getStatus());
   const [status, setStatus] = useState<BluetoothStatus>(scaleService.getStatus());
   const [reading, setReading] = useState<BluetoothReading>({ weightKg: 0, isStabilized: false });
@@ -385,7 +394,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSyncStatus(sheetsSyncService.getStatus());
   }, []);
 
+  const resolveProfileConflict = useCallback((decision: ProfileConflictDecision) => {
+    const resolver = pendingProfileConflictResolverRef.current;
+    pendingProfileConflictResolverRef.current = null;
+    setPendingProfileConflict(null);
+    resolver?.(decision);
+  }, []);
+
   useEffect(() => {
+    sheetsSyncService.setProfileConflictResolver(
+      (context) =>
+        new Promise<ProfileConflictDecision>((resolve) => {
+          if (pendingProfileConflictResolverRef.current) {
+            pendingProfileConflictResolverRef.current('cancel');
+          }
+          pendingProfileConflictResolverRef.current = resolve;
+          setPendingProfileConflict(context);
+        })
+    );
+
     const unsubscribeStatus = sheetsSyncService.subscribeStatus(setSyncStatus);
     const unsubscribePreferences = sheetsSyncService.subscribePreferencesChanged(
       (nextSettings) => {
@@ -462,6 +489,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     return () => {
       mounted = false;
+      sheetsSyncService.setProfileConflictResolver(null);
+      if (pendingProfileConflictResolverRef.current) {
+        pendingProfileConflictResolverRef.current('cancel');
+        pendingProfileConflictResolverRef.current = null;
+      }
       unsubscribeStatus();
       unsubscribePreferences();
       cleanupOnline();
@@ -950,6 +982,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsBioimpedanceGuideOpen,
     isSyncModalOpen,
     setIsSyncModalOpen,
+    pendingProfileConflict,
+    resolveProfileConflict,
     isUserModalOpen,
     setIsUserModalOpen,
     userModalCreateNew,

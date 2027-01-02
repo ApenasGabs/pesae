@@ -328,12 +328,19 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
       setInclude22Metrics(syncedUiPrefs.includeMetrics);
       setIncludePets(syncedUiPrefs.includePets);
       onSyncDataChanged();
-      setFeedback({
-        kind: 'success',
-        message:
-          `${provisioned.created ? 'Planilha criada' : 'Planilha existente conectada'} (${provisioned.spreadsheetTitle})! ` +
-          `${syncRes.pulledMeasurements} medição(ões) importada(s), ${syncRes.pushedMeasurements} enviada(s).`
-      });
+      if (syncRes.cancelled) {
+        setFeedback({
+          kind: 'info',
+          message: 'Sincronização cancelada. Seus dados locais foram mantidos sem alterações.'
+        });
+      } else {
+        setFeedback({
+          kind: 'success',
+          message:
+            `${provisioned.created ? 'Planilha criada' : 'Planilha existente conectada'} (${provisioned.spreadsheetTitle})! ` +
+            `${syncRes.pulledMeasurements} medição(ões) importada(s), ${syncRes.pushedMeasurements} enviada(s).`
+        });
+      }
     } catch (err: unknown) {
       setOauthConnected(hasUsableOAuthSession(getStoredOAuthToken()));
       onSyncDataChanged();
@@ -492,13 +499,20 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
         setInclude22Metrics(syncedUiPrefs.includeMetrics);
         setIncludePets(syncedUiPrefs.includePets);
         onSyncDataChanged();
-        setFeedback({
-          kind: 'success',
-          message:
-            `Sincronizado! ${res.pushedMeasurements} medição(ões) enviada(s), ` +
-            (res.deletedMeasurements > 0 ? `${res.deletedMeasurements} removida(s), ` : '') +
-            `${res.pulledMeasurements} importada(s), ${res.skippedDuplicates} duplicada(s) ignorada(s).`
-        });
+        if (res.cancelled) {
+          setFeedback({
+            kind: 'info',
+            message: 'Sincronização cancelada. Seus dados locais foram mantidos sem alterações.'
+          });
+        } else {
+          setFeedback({
+            kind: 'success',
+            message:
+              `Sincronizado! ${res.pushedMeasurements} medição(ões) enviada(s), ` +
+              (res.deletedMeasurements > 0 ? `${res.deletedMeasurements} removida(s), ` : '') +
+              `${res.pulledMeasurements} importada(s), ${res.skippedDuplicates} duplicada(s) ignorada(s).`
+          });
+        }
       } catch (err: unknown) {
         setOauthConnected(hasUsableOAuthSession(getStoredOAuthToken()));
         onSyncDataChanged();
@@ -525,13 +539,20 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
       setInclude22Metrics(syncedUiPrefs.includeMetrics);
       setIncludePets(syncedUiPrefs.includePets);
       onSyncDataChanged();
-      setFeedback({
-        kind: 'success',
-        message:
-          `Sincronizado! ${res.pushedMeasurements} medição(ões) enviada(s), ` +
-          (res.deletedMeasurements > 0 ? `${res.deletedMeasurements} removida(s), ` : '') +
-          `${res.pulledMeasurements} importada(s), ${res.skippedDuplicates} duplicada(s) ignorada(s).`
-      });
+      if (res.cancelled) {
+        setFeedback({
+          kind: 'info',
+          message: 'Sincronização cancelada. Seus dados locais foram mantidos sem alterações.'
+        });
+      } else {
+        setFeedback({
+          kind: 'success',
+          message:
+            `Sincronizado! ${res.pushedMeasurements} medição(ões) enviada(s), ` +
+            (res.deletedMeasurements > 0 ? `${res.deletedMeasurements} removida(s), ` : '') +
+            `${res.pulledMeasurements} importada(s), ${res.skippedDuplicates} duplicada(s) ignorada(s).`
+        });
+      }
     } catch (err: unknown) {
       setFeedback({
         kind: 'error',

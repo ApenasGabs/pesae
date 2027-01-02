@@ -1,4 +1,5 @@
 import { PhotoStorageService, StoredPhotoPayload } from './photoStorage';
+import { isDefaultProfile } from './storage';
 import { getTimestampDedupKey } from './storage';
 
 export const LEGACY_APP_ORIGIN = 'https://scale.apenasgabs.dev';
@@ -128,20 +129,7 @@ export const shouldShowLegacyMigrationBanner = (
   return hasMigratableLocalData(storage);
 };
 
-const isUntouchedDefaultUser = (item: unknown): boolean => {
-  if (!isPlainRecord(item)) return false;
-  return (
-    item.id === 'default-user' &&
-    item.name === 'Meu Perfil' &&
-    item.gender === 'male' &&
-    item.heightCm === 175 &&
-    item.birthDate === '1995-06-15' &&
-    item.activityLevel === 'moderate' &&
-    (item.targetWeightKg === 72 || item.targetWeightKg === undefined) &&
-    !item.avatarColor &&
-    !item.avatarEmoji
-  );
-};
+const isUntouchedDefaultUser = (item: unknown): boolean => isDefaultProfile(item);
 
 export const hasMigratableLocalData = (
   storage: StorageLike | null = getDefaultStorage()
