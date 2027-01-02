@@ -12,7 +12,7 @@ export {
   PREFERENCIAS_SHEET_HEADERS
 };
 
-export const APPS_SCRIPT_TEMPLATE_VERSION = '1.2.0';
+export const APPS_SCRIPT_TEMPLATE_VERSION = '1.3.0';
 
 export interface AppsScriptTemplateOptions {
   secretToken?: string;
@@ -102,6 +102,17 @@ function ensureSheets_() {
     if (sheet.getLastRow() === 0) {
       sheet.appendRow(SHEETS[name]);
       sheet.setFrozenRows(1);
+    } else if (name === 'Perfil') {
+      const lastCol = Math.max(1, sheet.getLastColumn());
+      const existingHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+        return String(h || '').trim();
+      });
+      const missing = SHEETS[name].filter(function (h) {
+        return existingHeaders.indexOf(h) === -1;
+      });
+      if (missing.length > 0) {
+        sheet.getRange(1, existingHeaders.length + 1, 1, missing.length).setValues([missing]);
+      }
     }
     out[name] = sheet;
   });
@@ -125,8 +136,11 @@ function readRows_(sheet) {
 function upsertRows_(sheet, headers, items, keySpecs) {
   if (!Array.isArray(items) || items.length === 0) return 0;
   const values = sheet.getDataRange().getValues();
+  const activeHeaders = values.length > 0 && values[0].length > 0
+    ? values[0].map(function (h) { return String(h || '').trim(); }).filter(Boolean)
+    : headers;
   const colIndex = {};
-  headers.forEach(function (h, i) { colIndex[h] = i; });
+  activeHeaders.forEach(function (h, i) { colIndex[h] = i; });
   const existingKeys = {};
 
   for (let r = 1; r < values.length; r++) {
@@ -138,7 +152,7 @@ function upsertRows_(sheet, headers, items, keySpecs) {
 
   let count = 0;
   items.forEach(function (item) {
-    const rowArr = headers.map(function (h) {
+    const rowArr = activeHeaders.map(function (h) {
       return item[h] !== undefined && item[h] !== null ? item[h] : '';
     });
     let targetRow = 0;
@@ -150,7 +164,7 @@ function upsertRows_(sheet, headers, items, keySpecs) {
       }
     }
     if (targetRow > 0) {
-      sheet.getRange(targetRow, 1, 1, headers.length).setValues([rowArr]);
+      sheet.getRange(targetRow, 1, 1, activeHeaders.length).setValues([rowArr]);
     } else {
       sheet.appendRow(rowArr);
       const newRow = sheet.getLastRow();

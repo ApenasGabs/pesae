@@ -45,7 +45,9 @@ export const PERFIL_SHEET_HEADERS = [
   'birth_date',
   'activity_level',
   'target_weight_kg',
-  'created_at'
+  'created_at',
+  'avatar_color',
+  'avatar_emoji'
 ] as const;
 
 export const HABITOS_SHEET_HEADERS = [

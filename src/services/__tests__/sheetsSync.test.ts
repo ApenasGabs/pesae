@@ -18,17 +18,20 @@ import {
   SYNC_STORAGE_KEYS,
   ServiceAccountSyncProvider,
   SheetsSyncService,
+  areProfilesEqual,
   getDefaultSyncProvider,
   getSheetsUiPreferences,
   measurementToSheetRow,
   preferencesToSheetRows,
+  profileToSheetRow,
   saveSheetsUiPreferences,
   sheetRowToMeasurement,
+  sheetRowToProfile,
   sheetRowsToPreferences,
   validateAppsScriptUrl,
   validateSpreadsheetUrl
 } from '../sheetsSync';
-import { OKOK_CSV_HEADERS, StorageService } from '../storage';
+import { OKOK_CSV_HEADERS, StorageService, isDefaultProfile } from '../storage';
 import { calculateMetrics } from '../bioimpedance';
 import { MeasurementRecord, SyncConfig, UserProfile } from '../../types';
 
@@ -110,7 +113,9 @@ describe('appsScriptTemplate', () => {
       'birth_date',
       'activity_level',
       'target_weight_kg',
-      'created_at'
+      'created_at',
+      'avatar_color',
+      'avatar_emoji'
     ]);
     expect(HABITOS_SHEET_HEADERS).toContain('habit_type');
     expect(PREFERENCIAS_SHEET_HEADERS).toEqual(['key', 'value', 'updated_at']);
@@ -1391,5 +1396,246 @@ describe('ServiceAccountSyncProvider & multi-provider routing', () => {
     expect(saPush.pushedPreferences).toBe(1);
     const saPull = await saProvider.pull(saCfg);
     expect(saPull.preferences).toEqual(prefsPayload);
+  });
+
+  it('serializa e deserializa avatar_color e avatar_emoji com retrocompatibilidade para planilhas antigas', () => {
+    const withAvatar: UserProfile = {
+      ...SAMPLE_USER,
+      avatarColor: 'emerald',
+      avatarEmoji: '🏃'
+    };
+    const row = profileToSheetRow(withAvatar);
+    expect(row.avatar_color).toBe('emerald');
+    expect(row.avatar_emoji).toBe('🏃');
+
+    const restored = sheetRowToProfile(row);
+    expect(restored?.avatarColor).toBe('emerald');
+    expect(restored?.avatarEmoji).toBe('🏃');
+
+    const legacyRestored = sheetRowToProfile({
+      id: 'legacy-1',
+      name: 'Legado',
+      gender: 'female',
+      height_cm: 165,
+      birth_date: '1990-02-10',
+      activity_level: 'active',
+      target_weight_kg: 60,
+      created_at: '2025-01-01T00:00:00.000Z'
+    });
+    expect(legacyRestored?.avatarColor).toBeUndefined();
+    expect(legacyRestored?.avatarEmoji).toBeUndefined();
+    expect(areProfilesEqual(withAvatar, restored as UserProfile)).toBe(true);
+  });
+
+  it('substitui automaticamente DEFAULT_USER no login, ativa perfil importado e não envia default-user no backfill', async () => {
+    localStorage.clear();
+    const defaultUsers = StorageService.getUsers();
+    expect(defaultUsers).toHaveLength(1);
+    expect(isDefaultProfile(defaultUsers[0])).toBe(true);
+
+    // Medição tomada antes do login no perfil padrão
+    const localRec = makeRecord('rec-before-login', '2026-12-20T07:00:00.000Z', 74.5, true, defaultUsers[0]);
+    StorageService.saveMeasurement(localRec);
+
+    const pushCalls: Array<{ measurements: unknown[]; profiles: unknown[] }> = [];
+    const mockProvider = {
+      id: 'apps_script' as const,
+      name: 'Mock Provider',
+      isConfigured: (cfg: { enabled: boolean }) => cfg.enabled,
+      testConnection: vi.fn().mockResolvedValue({ ok: true, message: 'ok' }),
+      push: vi.fn().mockImplementation(async (_cfg, payload) => {
+        pushCalls.push(payload);
+        return {
+          pushedMeasurements: payload.measurements.length,
+          pushedProfiles: payload.profiles.length,
+          pushedPreferences: payload.preferences?.length ?? 0
+        };
+      }),
+      pull: vi.fn().mockResolvedValue({
+        measurements: [],
+        profiles: [
+          {
+            id: 'user-cloud-1',
+            name: 'Gabriel',
+            gender: 'male',
+            height_cm: 178,
+            birth_date: '1994-05-10',
+            activity_level: 'active',
+            target_weight_kg: 74,
+            avatar_color: 'emerald',
+            avatar_emoji: '🏃',
+            created_at: '2026-01-01T10:00:00.000Z'
+          }
+        ],
+        preferences: []
+      })
+    };
+
+    const service = new SheetsSyncService(mockProvider);
+    service.saveConfig({
+      provider: 'apps_script',
+      enabled: true,
+      webAppUrl: VALID_WEB_APP_URL,
+      autoSync: true
+    });
+
+    // Enfileirar DEFAULT_USER não deve colocá-lo na fila
+    expect(service.enqueueProfile(defaultUsers[0])).toBe(false);
+
+    const res = await service.syncNow({ force: true });
+    expect(res.pulledProfiles).toBe(1);
+
+    const usersAfter = StorageService.getUsers();
+    expect(usersAfter).toHaveLength(1);
+    expect(usersAfter[0].id).toBe('user-cloud-1');
+    expect(usersAfter[0].name).toBe('Gabriel');
+    expect(usersAfter[0].avatarColor).toBe('emerald');
+    expect(usersAfter[0].avatarEmoji).toBe('🏃');
+    expect(StorageService.getActiveUserId()).toBe('user-cloud-1');
+    expect(StorageService.getActiveUser().name).toBe('Gabriel');
+
+    // Medição local foi reassociada ao perfil importado e default-user NÃO foi enviado no backfill
+    expect(StorageService.getMeasurements('user-cloud-1')).toHaveLength(1);
+    const pushedProfiles = pushCalls.flatMap((c) => c.profiles);
+    expect(pushedProfiles).toHaveLength(0);
+  });
+
+  it('nunca envia DEFAULT_USER não editado como perfil fantasma mesmo quando a planilha está vazia', async () => {
+    localStorage.clear();
+    StorageService.getUsers();
+
+    const pushCalls: Array<{ profiles: unknown[] }> = [];
+    const mockProvider = {
+      id: 'apps_script' as const,
+      name: 'Mock Provider',
+      isConfigured: (cfg: { enabled: boolean }) => cfg.enabled,
+      testConnection: vi.fn().mockResolvedValue({ ok: true, message: 'ok' }),
+      push: vi.fn().mockImplementation(async (_cfg, payload) => {
+        pushCalls.push({ profiles: payload.profiles });
+        return {
+          pushedMeasurements: payload.measurements.length,
+          pushedProfiles: payload.profiles.length,
+          pushedPreferences: payload.preferences?.length ?? 0
+        };
+      }),
+      pull: vi.fn().mockResolvedValue({
+        measurements: [],
+        profiles: [],
+        preferences: []
+      })
+    };
+
+    const service = new SheetsSyncService(mockProvider);
+    service.saveConfig({
+      provider: 'apps_script',
+      enabled: true,
+      webAppUrl: VALID_WEB_APP_URL,
+      autoSync: true
+    });
+
+    await service.syncNow({ force: true });
+    expect(pushCalls.flatMap((c) => c.profiles)).toHaveLength(0);
+  });
+
+  it('pergunta ao usuário quando perfil local foi editado e executa replace_with_remote, keep_local, keep_both e cancel', async () => {
+    const editedLocal: UserProfile = {
+      id: 'default-user',
+      name: 'Carlos Local',
+      gender: 'male',
+      heightCm: 182,
+      birthDate: '1992-08-20',
+      activityLevel: 'active',
+      targetWeightKg: 80,
+      avatarColor: 'amber',
+      createdAt: '2026-12-10T08:00:00.000Z'
+    };
+    const remoteRow = {
+      id: 'user-cloud-9',
+      name: 'Gabriel Nuvem',
+      gender: 'male',
+      height_cm: 178,
+      birth_date: '1994-05-10',
+      activity_level: 'moderate',
+      target_weight_kg: 75,
+      avatar_color: 'teal',
+      avatar_emoji: '💪',
+      created_at: '2026-01-01T10:00:00.000Z'
+    };
+
+    const makeMock = (pushCalls: Array<{ profiles: Array<{ id?: string }> }>) => ({
+      id: 'apps_script' as const,
+      name: 'Mock Provider',
+      isConfigured: (cfg: { enabled: boolean }) => cfg.enabled,
+      testConnection: vi.fn().mockResolvedValue({ ok: true, message: 'ok' }),
+      push: vi.fn().mockImplementation(async (_cfg, payload) => {
+        pushCalls.push({ profiles: payload.profiles });
+        return {
+          pushedMeasurements: payload.measurements.length,
+          pushedProfiles: payload.profiles.length,
+          pushedPreferences: payload.preferences?.length ?? 0
+        };
+      }),
+      pull: vi.fn().mockResolvedValue({
+        measurements: [],
+        profiles: [remoteRow],
+        preferences: []
+      })
+    });
+
+    // 1) cancel -> aborta sem alterar dados locais
+    StorageService.saveUsers([editedLocal]);
+    StorageService.setActiveUserId(editedLocal.id);
+    const pushCancel: Array<{ profiles: Array<{ id?: string }> }> = [];
+    const serviceCancel = new SheetsSyncService(makeMock(pushCancel));
+    serviceCancel.saveConfig({ provider: 'apps_script', enabled: true, webAppUrl: VALID_WEB_APP_URL, autoSync: true });
+    const cancelResolver = vi.fn().mockResolvedValue('cancel');
+    const resCancel = await serviceCancel.syncNow({ force: true, onProfileConflict: cancelResolver });
+    expect(cancelResolver).toHaveBeenCalledTimes(1);
+    expect(resCancel.cancelled).toBe(true);
+    expect(StorageService.getUsers().map((u) => u.name)).toEqual(['Carlos Local']);
+    expect(pushCancel).toHaveLength(0);
+
+    // 2) replace_with_remote -> substitui pelo remoto, ativa remoto e não envia editedLocal no backfill
+    StorageService.saveUsers([editedLocal]);
+    StorageService.setActiveUserId(editedLocal.id);
+    const pushReplace: Array<{ profiles: Array<{ id?: string }> }> = [];
+    const serviceReplace = new SheetsSyncService(makeMock(pushReplace));
+    serviceReplace.saveConfig({ provider: 'apps_script', enabled: true, webAppUrl: VALID_WEB_APP_URL, autoSync: true });
+    const resReplace = await serviceReplace.syncNow({
+      force: true,
+      onProfileConflict: async () => 'replace_with_remote' as const
+    });
+    expect(resReplace.cancelled).toBeUndefined();
+    expect(StorageService.getUsers().map((u) => u.id)).toEqual(['user-cloud-9']);
+    expect(StorageService.getActiveUserId()).toBe('user-cloud-9');
+    expect(pushReplace.flatMap((c) => c.profiles)).toHaveLength(0);
+
+    // 3) keep_local -> mantém dados locais ativos e envia perfil local no backfill
+    StorageService.saveUsers([editedLocal]);
+    StorageService.setActiveUserId(editedLocal.id);
+    const pushKeepLocal: Array<{ profiles: Array<{ id?: string }> }> = [];
+    const serviceKeepLocal = new SheetsSyncService(makeMock(pushKeepLocal));
+    serviceKeepLocal.saveConfig({ provider: 'apps_script', enabled: true, webAppUrl: VALID_WEB_APP_URL, autoSync: true });
+    await serviceKeepLocal.syncNow({
+      force: true,
+      onProfileConflict: async () => 'keep_local' as const
+    });
+    expect(StorageService.getUsers().map((u) => u.name)).toEqual(['Carlos Local']);
+    expect(StorageService.getActiveUserId()).toBe('default-user');
+    expect(pushKeepLocal.flatMap((c) => c.profiles).map((p) => p.id)).toEqual(['default-user']);
+
+    // 4) keep_both -> mantém perfil local ativo e adiciona o remoto como familiar
+    StorageService.saveUsers([editedLocal]);
+    StorageService.setActiveUserId(editedLocal.id);
+    const pushKeepBoth: Array<{ profiles: Array<{ id?: string }> }> = [];
+    const serviceKeepBoth = new SheetsSyncService(makeMock(pushKeepBoth));
+    serviceKeepBoth.saveConfig({ provider: 'apps_script', enabled: true, webAppUrl: VALID_WEB_APP_URL, autoSync: true });
+    await serviceKeepBoth.syncNow({
+      force: true,
+      onProfileConflict: async () => 'keep_both' as const
+    });
+    expect(StorageService.getUsers().map((u) => u.id)).toEqual(['default-user', 'user-cloud-9']);
+    expect(StorageService.getActiveUserId()).toBe('default-user');
+    expect(pushKeepBoth.flatMap((c) => c.profiles).map((p) => p.id)).toEqual(['default-user']);
   });
 });

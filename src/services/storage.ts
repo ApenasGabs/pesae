@@ -76,8 +76,10 @@ export interface OkokImportResult {
   importedRecords: MeasurementRecord[];
 }
 
+export const DEFAULT_USER_ID = 'default-user';
+
 const DEFAULT_USER: UserProfile = {
-  id: 'default-user',
+  id: DEFAULT_USER_ID,
   name: 'Meu Perfil',
   gender: 'male',
   heightCm: 175,
@@ -85,6 +87,25 @@ const DEFAULT_USER: UserProfile = {
   activityLevel: 'moderate',
   targetWeightKg: 72.0,
   createdAt: new Date().toISOString()
+};
+
+/**
+ * Verifica se o perfil ainda corresponde ao perfil padrão de fábrica sem personalização.
+ */
+export const isDefaultProfile = (user: unknown): boolean => {
+  if (!user || typeof user !== 'object' || Array.isArray(user)) return false;
+  const candidate = user as Partial<UserProfile>;
+  return (
+    candidate.id === DEFAULT_USER_ID &&
+    candidate.name === 'Meu Perfil' &&
+    candidate.gender === 'male' &&
+    candidate.heightCm === 175 &&
+    candidate.birthDate === '1995-06-15' &&
+    candidate.activityLevel === 'moderate' &&
+    (candidate.targetWeightKg === 72 || candidate.targetWeightKg === undefined) &&
+    !candidate.avatarColor &&
+    !candidate.avatarEmoji
+  );
 };
 
 const pad2 = (n: number): string => String(n).padStart(2, '0');
@@ -993,6 +1014,59 @@ export const StorageService = {
       this.setActiveUserId(remaining[0].id);
     }
     return remaining;
+  },
+
+  reassignUserData(fromUserId: string, toUserId: string): void {
+    if (!fromUserId || !toUserId || fromUserId === toUserId) return;
+
+    const measurements = this.getMeasurements();
+    let measurementsChanged = false;
+    const updatedMeasurements = measurements.map((m) => {
+      if (m.userId !== fromUserId) return m;
+      measurementsChanged = true;
+      return { ...m, userId: toUserId };
+    });
+    if (measurementsChanged) {
+      localStorage.setItem(STORAGE_KEYS.MEASUREMENTS, JSON.stringify(updatedMeasurements));
+    }
+
+    const habitLogs = this.getHabitLogs();
+    let habitLogsChanged = false;
+    const updatedHabitLogs = habitLogs.map((entry) => {
+      if (entry.userId !== fromUserId) return entry;
+      habitLogsChanged = true;
+      return { ...entry, userId: toUserId };
+    });
+    if (habitLogsChanged) {
+      localStorage.setItem(STORAGE_KEYS.HABIT_LOGS, JSON.stringify(updatedHabitLogs));
+    }
+
+    const fastingSessions = this.getFastingSessions();
+    let fastingChanged = false;
+    const updatedFasting = fastingSessions.map((session) => {
+      if (session.userId !== fromUserId) return session;
+      fastingChanged = true;
+      return { ...session, userId: toUserId };
+    });
+    if (fastingChanged) {
+      localStorage.setItem(STORAGE_KEYS.FASTING_SESSIONS, JSON.stringify(updatedFasting));
+    }
+
+    try {
+      const rawModules = localStorage.getItem(STORAGE_KEYS.HABIT_MODULES);
+      if (rawModules) {
+        const parsed = JSON.parse(rawModules) as Record<string, HabitModuleId[]>;
+        if (parsed && typeof parsed === 'object' && Array.isArray(parsed[fromUserId])) {
+          if (!Array.isArray(parsed[toUserId])) {
+            parsed[toUserId] = parsed[fromUserId];
+          }
+          delete parsed[fromUserId];
+          localStorage.setItem(STORAGE_KEYS.HABIT_MODULES, JSON.stringify(parsed));
+        }
+      }
+    } catch {
+      // Ignore invalid habit modules map
+    }
   },
 
   getMeasurements(userId?: string): MeasurementRecord[] {

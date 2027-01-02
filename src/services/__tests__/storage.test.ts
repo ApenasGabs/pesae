@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   buildOkokImportBanner,
   extractOkokDateRange,
+  isDefaultProfile,
   OKOK_CSV_HEADERS,
   StorageService
 } from '../storage';
@@ -636,5 +637,42 @@ describe('StorageService - Retrocompatibilidade, Exportação CSV 22 colunas e I
     );
     expect(clean.kind).toBe('success');
     expect(clean.message).toContain('9 importada(s)');
+  });
+
+  it('isDefaultProfile identifica apenas DEFAULT_USER intacto e reassignUserData migra dados locais', () => {
+    localStorage.clear();
+    const initial = StorageService.getUsers();
+    expect(initial).toHaveLength(1);
+    expect(isDefaultProfile(initial[0])).toBe(true);
+
+    expect(isDefaultProfile({ ...initial[0], name: 'Gabriel' })).toBe(false);
+    expect(isDefaultProfile({ ...initial[0], heightCm: 180 })).toBe(false);
+    expect(isDefaultProfile({ ...initial[0], avatarColor: 'teal' })).toBe(false);
+    expect(isDefaultProfile({ ...initial[0], avatarEmoji: '🏃' })).toBe(false);
+    expect(isDefaultProfile({ ...initial[0], id: 'user-custom' })).toBe(false);
+
+    const rec = {
+      id: 'rec-default-1',
+      userId: 'default-user',
+      timestamp: '2026-12-20T08:00:00.000Z',
+      isStabilized: true,
+      metrics: calculateMetrics(75.0, 500, initial[0], new Date('2026-12-20T08:00:00.000Z'))
+    };
+    StorageService.saveMeasurement(rec);
+    StorageService.saveHabitLog({
+      id: 'hab-1',
+      userId: 'default-user',
+      type: 'water_ml',
+      value: 500,
+      timestamp: '2026-12-20T09:00:00.000Z'
+    });
+    StorageService.setEnabledHabitModules('default-user', ['water', 'fasting']);
+
+    StorageService.reassignUserData('default-user', 'user-cloud-1');
+
+    expect(StorageService.getMeasurements('user-cloud-1')).toHaveLength(1);
+    expect(StorageService.getMeasurements('default-user')).toHaveLength(0);
+    expect(StorageService.getHabitLogs('user-cloud-1')).toHaveLength(1);
+    expect(StorageService.getEnabledHabitModules('user-cloud-1')).toEqual(['water', 'fasting']);
   });
 });

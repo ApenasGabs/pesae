@@ -5,6 +5,7 @@ import {
   Gender,
   HeightUnit,
   MeasurementRecord,
+  ProfileConflictResolver,
   ReminderPreferences,
   RemoteSheetMeasurementDeleteRef,
   RemoteSheetMeasurementRow,
@@ -26,10 +27,12 @@ import {
 } from '../types';
 import { normalizeGlassOpacity } from '../styles/tokens';
 import {
+  DEFAULT_USER_ID,
   StorageService,
   buildMeasurementFromOkokFields,
   extractOkokCsvRow,
   getTimestampDedupKey,
+  isDefaultProfile,
   parseOptionalNumber,
   parseRowTimestamp
 } from './storage';
@@ -608,7 +611,9 @@ export const profileToSheetRow = (profile: UserProfile): RemoteSheetProfileRow =
   birth_date: profile.birthDate,
   activity_level: profile.activityLevel,
   target_weight_kg: profile.targetWeightKg ?? '',
-  created_at: profile.createdAt
+  created_at: profile.createdAt,
+  avatar_color: profile.avatarColor ?? '',
+  avatar_emoji: profile.avatarEmoji ?? ''
 });
 
 const isValidGender = (value: unknown): value is Gender => value === 'male' || value === 'female';
@@ -634,6 +639,14 @@ export const sheetRowToProfile = (row: RemoteSheetProfileRow): UserProfile | nul
     createdAtRaw && Number.isFinite(Date.parse(createdAtRaw))
       ? new Date(createdAtRaw).toISOString()
       : new Date().toISOString();
+  const avatarColor =
+    typeof row.avatar_color === 'string' && row.avatar_color.trim()
+      ? row.avatar_color.trim()
+      : undefined;
+  const avatarEmoji =
+    typeof row.avatar_emoji === 'string' && row.avatar_emoji.trim()
+      ? row.avatar_emoji.trim()
+      : undefined;
 
   return {
     id,
@@ -643,8 +656,29 @@ export const sheetRowToProfile = (row: RemoteSheetProfileRow): UserProfile | nul
     birthDate,
     activityLevel: isValidActivityLevel(row.activity_level) ? row.activity_level : 'moderate',
     targetWeightKg: targetWeight !== undefined && targetWeight > 0 ? targetWeight : undefined,
+    ...(avatarColor ? { avatarColor } : {}),
+    ...(avatarEmoji ? { avatarEmoji } : {}),
     createdAt
   };
+};
+
+export const areProfilesEqual = (a: UserProfile, b: UserProfile): boolean => {
+  const targetA = a.targetWeightKg;
+  const targetB = b.targetWeightKg;
+  const targetsMatch =
+    (targetA === undefined && targetB === undefined) ||
+    (targetA !== undefined && targetB !== undefined && Math.abs(targetA - targetB) < 0.05);
+
+  return (
+    a.name.trim() === b.name.trim() &&
+    a.gender === b.gender &&
+    a.heightCm === b.heightCm &&
+    a.birthDate === b.birthDate &&
+    a.activityLevel === b.activityLevel &&
+    targetsMatch &&
+    (a.avatarColor?.trim() || undefined) === (b.avatarColor?.trim() || undefined) &&
+    (a.avatarEmoji?.trim() || undefined) === (b.avatarEmoji?.trim() || undefined)
+  );
 };
 
 export const sheetRowToMeasurement = (
@@ -970,6 +1004,7 @@ export class SheetsSyncService {
   private readonly oauthProvider = new OAuthSheetsProvider();
   private statusListeners = new Set<StatusListener>();
   private preferencesListeners = new Set<PreferencesListener>();
+  private profileConflictResolver: ProfileConflictResolver | null = null;
   private inFlightSync: Promise<SyncRunResult> | null = null;
   private flushChain: Promise<unknown> = Promise.resolve();
   private isSyncingFlag = false;
@@ -980,6 +1015,10 @@ export class SheetsSyncService {
 
   setProvider(provider: SyncProvider): void {
     this.customProvider = provider;
+  }
+
+  setProfileConflictResolver(resolver: ProfileConflictResolver | null): void {
+    this.profileConflictResolver = resolver;
   }
 
   private getProvider(config: SyncConfig): SyncProvider {
@@ -1024,25 +1063,35 @@ export class SheetsSyncService {
    */
   async syncNowOrReconnect(options?: {
     preferSilent?: boolean;
+    onProfileConflict?: ProfileConflictResolver;
   }): Promise<{ result: SyncRunResult; reconnected?: ProvisionedSpreadsheet }> {
     const config = this.getConfig();
     if (config.provider === 'google_oauth' && !hasUsableOAuthSession(getStoredOAuthToken())) {
       const reconnected = await this.connectGoogleOAuth({
         preferSilent: options?.preferSilent ?? true
       });
-      const result = await this.syncNow({ force: true });
+      const result = await this.syncNow({
+        force: true,
+        onProfileConflict: options?.onProfileConflict
+      });
       return { result, reconnected };
     }
 
     try {
-      const result = await this.syncNow({ force: true });
+      const result = await this.syncNow({
+        force: true,
+        onProfileConflict: options?.onProfileConflict
+      });
       return { result };
     } catch (err: unknown) {
       if (this.getConfig().provider === 'google_oauth' && isOAuthSessionExpiredError(err)) {
         const reconnected = await this.connectGoogleOAuth({
           preferSilent: options?.preferSilent ?? true
         });
-        const result = await this.syncNow({ force: true });
+        const result = await this.syncNow({
+          force: true,
+          onProfileConflict: options?.onProfileConflict
+        });
         return { result, reconnected };
       }
       throw err;
@@ -1280,6 +1329,9 @@ export class SheetsSyncService {
   }
 
   enqueueProfile(profile: UserProfile): boolean {
+    if (isDefaultProfile(profile)) {
+      return false;
+    }
     return this.upsertQueueItem('profile', profile.id);
   }
 
@@ -1477,7 +1529,7 @@ export class SheetsSyncService {
         sentItemSnapshots.set(item.id, { action: item.action, enqueuedAt: item.enqueuedAt });
       } else if (item.entityType === 'profile') {
         const user = userMap.get(item.payloadId);
-        if (user) {
+        if (user && !isDefaultProfile(user)) {
           profilesToPush.push(profileToSheetRow(user));
           pushedProfileIds.push(user.id);
         }
@@ -1573,7 +1625,9 @@ export class SheetsSyncService {
   /**
    * Executa sincronização bidirecional completa (Push da fila + Pull + Backfill local).
    */
-  async syncNow(options: { force?: boolean } = {}): Promise<SyncRunResult> {
+  async syncNow(
+    options: { force?: boolean; onProfileConflict?: ProfileConflictResolver } = {}
+  ): Promise<SyncRunResult> {
     if (this.inFlightSync) {
       return this.inFlightSync;
     }
@@ -1587,7 +1641,10 @@ export class SheetsSyncService {
     }
   }
 
-  private async executeSyncNow(options: { force?: boolean }): Promise<SyncRunResult> {
+  private async executeSyncNow(options: {
+    force?: boolean;
+    onProfileConflict?: ProfileConflictResolver;
+  }): Promise<SyncRunResult> {
     const config = this.getConfig();
     const provider = this.getProvider(config);
     if (!provider.isConfigured(config)) {
@@ -1613,29 +1670,161 @@ export class SheetsSyncService {
 
       const pulled = await provider.pull(this.getConfig());
 
-      // 1. Merge profiles remotos com deduplicação por id
+      // 1. Resolução de perfis (substituição automática do DEFAULT_USER vs confirmação quando editado)
       const pendingProfileIds = new Set(
         this.getQueue()
           .filter((q) => q.entityType === 'profile')
           .map((q) => q.payloadId)
       );
       const localUsers = StorageService.getUsers();
-      const localUserIds = new Set(localUsers.map((u) => u.id));
-      const newProfiles: UserProfile[] = [];
+      const activeLocalUser = StorageService.getActiveUser();
+      const parsedRemoteProfiles: UserProfile[] = [];
       const remoteProfileIds = new Set<string>();
 
       for (const rawProfile of pulled.profiles) {
         const parsed = sheetRowToProfile(rawProfile);
         if (!parsed) continue;
-        remoteProfileIds.add(parsed.id);
-        if (!localUserIds.has(parsed.id) && !pendingProfileIds.has(parsed.id)) {
-          localUserIds.add(parsed.id);
-          newProfiles.push(parsed);
+        if (!remoteProfileIds.has(parsed.id)) {
+          remoteProfileIds.add(parsed.id);
+          parsedRemoteProfiles.push(parsed);
         }
       }
 
-      if (newProfiles.length > 0) {
-        StorageService.saveUsers([...localUsers, ...newProfiles]);
+      const nonDefaultRemoteProfiles = parsedRemoteProfiles.filter((p) => !isDefaultProfile(p));
+      const effectiveRemoteProfiles =
+        nonDefaultRemoteProfiles.length > 0 ? nonDefaultRemoteProfiles : parsedRemoteProfiles;
+
+      const conflictResolver = options.onProfileConflict ?? this.profileConflictResolver;
+      const forcePushProfileIds = new Set<string>();
+      const skipBackfillProfileIds = new Set<string>();
+      let pulledProfilesCount = 0;
+
+      const isOnlyUntouchedDefault =
+        localUsers.length === 1 && isDefaultProfile(localUsers[0]);
+
+      if (effectiveRemoteProfiles.length > 0) {
+        if (isOnlyUntouchedDefault) {
+          const primaryRemote = effectiveRemoteProfiles[0];
+          const defaultId = localUsers[0].id;
+          StorageService.saveUsers(effectiveRemoteProfiles);
+          StorageService.setActiveUserId(primaryRemote.id);
+          if (defaultId !== primaryRemote.id) {
+            StorageService.reassignUserData(defaultId, primaryRemote.id);
+          }
+          pulledProfilesCount = effectiveRemoteProfiles.length;
+        } else {
+          const localUserIds = new Set(localUsers.map((u) => u.id));
+          const sameIdRemote = effectiveRemoteProfiles.find((r) => r.id === activeLocalUser.id);
+          const hasAnyLinkedProfile = localUsers.some((u) => remoteProfileIds.has(u.id));
+          const matchingEqualRemote = effectiveRemoteProfiles.find((r) =>
+            areProfilesEqual(r, activeLocalUser)
+          );
+
+          let hasConflict = false;
+          let conflictRemoteProfile: UserProfile | undefined;
+
+          if (sameIdRemote) {
+            if (!areProfilesEqual(activeLocalUser, sameIdRemote)) {
+              hasConflict = true;
+              conflictRemoteProfile = sameIdRemote;
+            }
+          } else if (!hasAnyLinkedProfile && !matchingEqualRemote) {
+            hasConflict = true;
+            conflictRemoteProfile = effectiveRemoteProfiles[0];
+          }
+
+          if (hasConflict && conflictRemoteProfile && conflictResolver) {
+            const decision = await conflictResolver({
+              localProfile: activeLocalUser,
+              remoteProfile: conflictRemoteProfile,
+              remoteProfiles: effectiveRemoteProfiles
+            });
+
+            if (decision === 'cancel') {
+              return {
+                pushedMeasurements,
+                pushedProfiles,
+                pushedPreferences,
+                deletedMeasurements,
+                pulledMeasurements: 0,
+                pulledProfiles: 0,
+                pulledPreferences: 0,
+                skippedDuplicates: 0,
+                remainingQueue: this.getQueue().length,
+                syncedAt: new Date().toISOString(),
+                cancelled: true
+              };
+            }
+
+            if (decision === 'replace_with_remote') {
+              const primaryRemote = conflictRemoteProfile;
+              if (sameIdRemote) {
+                const updatedLocal = localUsers.map((u) =>
+                  u.id === activeLocalUser.id ? sameIdRemote : u
+                );
+                const extraRemotes = effectiveRemoteProfiles.filter(
+                  (r) => !localUserIds.has(r.id) && !pendingProfileIds.has(r.id)
+                );
+                StorageService.saveUsers([...updatedLocal, ...extraRemotes]);
+                StorageService.setActiveUserId(sameIdRemote.id);
+                pulledProfilesCount = 1 + extraRemotes.length;
+              } else {
+                const remainingLocals = localUsers.filter((u) => u.id !== activeLocalUser.id);
+                const nextUsers = [
+                  ...remainingLocals,
+                  ...effectiveRemoteProfiles.filter(
+                    (r) => !remainingLocals.some((l) => l.id === r.id)
+                  )
+                ];
+                StorageService.saveUsers(nextUsers);
+                StorageService.setActiveUserId(primaryRemote.id);
+                StorageService.reassignUserData(activeLocalUser.id, primaryRemote.id);
+                skipBackfillProfileIds.add(activeLocalUser.id);
+                pulledProfilesCount = effectiveRemoteProfiles.length;
+              }
+            } else if (decision === 'keep_local') {
+              if (sameIdRemote) {
+                forcePushProfileIds.add(activeLocalUser.id);
+              }
+            } else {
+              const resolvedExtras: UserProfile[] = [];
+              for (const remote of effectiveRemoteProfiles) {
+                if (pendingProfileIds.has(remote.id)) continue;
+                if (remote.id === activeLocalUser.id && !areProfilesEqual(activeLocalUser, remote)) {
+                  resolvedExtras.push({
+                    ...remote,
+                    id: `${remote.id}-cloud-${Date.now()}`
+                  });
+                } else if (!localUserIds.has(remote.id)) {
+                  resolvedExtras.push(remote);
+                }
+              }
+              if (resolvedExtras.length > 0) {
+                StorageService.saveUsers([...localUsers, ...resolvedExtras]);
+                pulledProfilesCount = resolvedExtras.length;
+              }
+            }
+          } else if (
+            !sameIdRemote &&
+            !hasAnyLinkedProfile &&
+            matchingEqualRemote &&
+            activeLocalUser.id === DEFAULT_USER_ID &&
+            localUsers.length === 1
+          ) {
+            StorageService.saveUsers(effectiveRemoteProfiles);
+            StorageService.setActiveUserId(matchingEqualRemote.id);
+            StorageService.reassignUserData(activeLocalUser.id, matchingEqualRemote.id);
+            pulledProfilesCount = effectiveRemoteProfiles.length;
+          } else {
+            const newProfiles = effectiveRemoteProfiles.filter(
+              (p) => !localUserIds.has(p.id) && !pendingProfileIds.has(p.id)
+            );
+            if (newProfiles.length > 0) {
+              StorageService.saveUsers([...localUsers, ...newProfiles]);
+              pulledProfilesCount = newProfiles.length;
+            }
+          }
+        }
       }
 
       // 2. Merge medições remotas com deduplicação por id e fallback (userId, timestamp)
@@ -1745,7 +1934,13 @@ export class SheetsSyncService {
         .map(measurementToSheetRow);
 
       const missingProfiles = updatedUsers
-        .filter((u) => !remoteProfileIds.has(u.id) && !justPushedProfileIds.has(u.id))
+        .filter((u) => !isDefaultProfile(u))
+        .filter((u) => !skipBackfillProfileIds.has(u.id))
+        .filter(
+          (u) =>
+            (!remoteProfileIds.has(u.id) && !justPushedProfileIds.has(u.id)) ||
+            forcePushProfileIds.has(u.id)
+        )
         .map(profileToSheetRow);
 
       const currentSettings = StorageService.getSettings();
@@ -1792,7 +1987,7 @@ export class SheetsSyncService {
         pushedPreferences,
         deletedMeasurements,
         pulledMeasurements: newMeasurements.length,
-        pulledProfiles: newProfiles.length,
+        pulledProfiles: pulledProfilesCount,
         pulledPreferences,
         skippedDuplicates,
         remainingQueue: this.getQueue().length,

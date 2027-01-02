@@ -298,7 +298,25 @@ export interface RemoteSheetProfileRow {
   activity_level?: string;
   target_weight_kg?: string | number;
   created_at?: string;
+  avatar_color?: string;
+  avatar_emoji?: string;
 }
+
+export type ProfileConflictDecision =
+  | 'replace_with_remote'
+  | 'keep_local'
+  | 'keep_both'
+  | 'cancel';
+
+export interface ProfileConflictContext {
+  localProfile: UserProfile;
+  remoteProfile: UserProfile;
+  remoteProfiles: UserProfile[];
+}
+
+export type ProfileConflictResolver = (
+  context: ProfileConflictContext
+) => Promise<ProfileConflictDecision> | ProfileConflictDecision;
 
 export interface RemoteSheetPreferenceRow {
   key?: string;
@@ -343,6 +361,7 @@ export interface SyncRunResult {
   skippedDuplicates: number;
   remainingQueue: number;
   syncedAt: string;
+  cancelled?: boolean;
 }
 
 export interface SyncProvider {

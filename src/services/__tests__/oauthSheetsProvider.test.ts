@@ -446,4 +446,59 @@ describe('OAuthSheetsProvider', () => {
     const res = await uploadProgressPhotoToDrive(blob, 'progresso.jpg');
     expect(res).toEqual({ fileId: 'photo-file-99', folderId: 'folder-photos-1' });
   });
+
+  it('adiciona colunas avatar_color e avatar_emoji ao cabeçalho Perfil legado sem alterar dados existentes', async () => {
+    const legacyPerfilHeaders = PERFIL_SHEET_HEADERS.slice(0, 8);
+    const captured: {
+      headerUpdate: { data?: Array<{ range: string; values: string[][] }> } | null;
+    } = { headerUpdate: null };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/v4/spreadsheets/legacy-sheet-1234567890?fields=')) {
+        return new Response(
+          JSON.stringify({
+            properties: { title: SMARTSCALE_SPREADSHEET_TITLE },
+            sheets: [
+              { properties: { title: 'Medicoes' } },
+              { properties: { title: 'Perfil' } },
+              { properties: { title: 'Habitos' } },
+              { properties: { title: 'Preferencias' } }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/values:batchGet?ranges=Medicoes!1%3A1')) {
+        return new Response(
+          JSON.stringify({
+            valueRanges: [
+              { values: [[...MEDICOES_SHEET_HEADERS]] },
+              { values: [[...legacyPerfilHeaders]] },
+              { values: [[...HABITOS_SHEET_HEADERS]] },
+              { values: [[...PREFERENCIAS_SHEET_HEADERS]] }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/values:batchUpdate')) {
+        captured.headerUpdate = JSON.parse(String(init?.body ?? '{}'));
+        return new Response(JSON.stringify({ totalUpdatedCells: 10 }), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    });
+    globalThis.fetch = fetchMock as typeof globalThis.fetch;
+
+    const provider = new OAuthSheetsProvider();
+    await provider.testConnection({
+      ...baseConfig,
+      spreadsheetId: 'legacy-sheet-1234567890',
+      spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/legacy-sheet-1234567890/edit'
+    });
+
+    expect(captured.headerUpdate?.data).toEqual([
+      { range: 'Perfil!A1', values: [[...PERFIL_SHEET_HEADERS]] }
+    ]);
+  });
 });

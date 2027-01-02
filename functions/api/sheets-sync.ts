@@ -332,12 +332,23 @@ const ensureSheetsAndHeaders = async (
   const headerUpdates: Array<{ range: string; values: string[][] }> = [];
   requiredTabs.forEach((tab, index) => {
     const firstRow = headerCheck.valueRanges?.[index]?.values?.[0];
-    const hasHeader = Array.isArray(firstRow) && firstRow.some((cell) => String(cell ?? '').trim() !== '');
-    if (!hasHeader) {
+    const normalizedExisting = Array.isArray(firstRow)
+      ? firstRow.map((cell) => String(cell ?? '').trim()).filter(Boolean)
+      : [];
+    if (normalizedExisting.length === 0) {
       headerUpdates.push({
         range: `${tab}!A1`,
         values: [[...SHEET_SCHEMA_MAP[tab]]]
       });
+    } else if (tab === 'Perfil') {
+      const existingSet = new Set(normalizedExisting);
+      const missingColumns = SHEET_SCHEMA_MAP[tab].filter((col) => !existingSet.has(col));
+      if (missingColumns.length > 0) {
+        headerUpdates.push({
+          range: `${tab}!A1`,
+          values: [[...normalizedExisting, ...missingColumns]]
+        });
+      }
     }
   });
 
