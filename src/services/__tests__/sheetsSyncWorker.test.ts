@@ -5,7 +5,11 @@ import {
   onRequest,
   resetTokenCacheForTests
 } from '../../../functions/api/sheets-sync';
-import { MEDICOES_SHEET_HEADERS, PERFIL_SHEET_HEADERS } from '../../shared/sheetsSchema';
+import {
+  MEDICOES_SHEET_HEADERS,
+  PERFIL_SHEET_HEADERS,
+  PREFERENCIAS_SHEET_HEADERS
+} from '../../shared/sheetsSchema';
 
 const SAMPLE_SPREADSHEET_ID = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms';
 const SAMPLE_CLIENT_EMAIL = 'smartscale-sync@smartscale-project.iam.gserviceaccount.com';
@@ -157,6 +161,7 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
             valueRanges: [
               { values: [[...MEDICOES_SHEET_HEADERS]] },
               { values: [] },
+              { values: [] },
               { values: [] }
             ]
           }),
@@ -180,7 +185,7 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
     const json = (await res.json()) as { ok: boolean; message: string; sheetNames: string[] };
     expect(json.ok).toBe(true);
     expect(json.message).toContain('Meu SmartScale');
-    expect(json.sheetNames).toEqual(['Medicoes', 'Perfil', 'Habitos']);
+    expect(json.sheetNames).toEqual(['Medicoes', 'Perfil', 'Habitos', 'Preferencias']);
   });
 
   it('POST action=push atualiza IDs existentes e faz append de novos registros', async () => {
@@ -198,7 +203,8 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
             sheets: [
               { properties: { title: 'Medicoes' } },
               { properties: { title: 'Perfil' } },
-              { properties: { title: 'Habitos' } }
+              { properties: { title: 'Habitos' } },
+              { properties: { title: 'Preferencias' } }
             ]
           }),
           { status: 200 }
@@ -210,7 +216,8 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
             valueRanges: [
               { values: [[...MEDICOES_SHEET_HEADERS]] },
               { values: [[...PERFIL_SHEET_HEADERS]] },
-              { values: [['id']] }
+              { values: [['id']] },
+              { values: [[...PREFERENCIAS_SHEET_HEADERS]] }
             ]
           }),
           { status: 200 }
@@ -226,7 +233,13 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
                   ['m-existing', 'user-1', '2026-12-05T09:00:00.000Z']
                 ]
               },
-              { values: [[...PERFIL_SHEET_HEADERS]] }
+              { values: [[...PERFIL_SHEET_HEADERS]] },
+              {
+                values: [
+                  [...PREFERENCIAS_SHEET_HEADERS],
+                  ['themeMode', 'light', '2026-12-05T08:00:00.000Z']
+                ]
+              }
             ]
           }),
           { status: 200 }
@@ -251,7 +264,11 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
             { id: 'm-existing', user_id: 'user-1', weight_kg: 77.5 },
             { id: 'm-new', user_id: 'user-1', weight_kg: 77.1 }
           ],
-          profiles: [{ id: 'user-1', name: 'Gabriel' }]
+          profiles: [{ id: 'user-1', name: 'Gabriel' }],
+          preferences: [
+            { key: 'themeMode', value: 'dark', updated_at: '2026-12-05T09:00:00.000Z' },
+            { key: 'weightUnit', value: 'lb', updated_at: '2026-12-05T09:00:00.000Z' }
+          ]
         })
       }),
       env: makeEnv()
@@ -262,12 +279,14 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
       ok: boolean;
       pushedMeasurements: number;
       pushedProfiles: number;
+      pushedPreferences: number;
       deletedMeasurements: number;
     };
     expect(body).toEqual({
       ok: true,
       pushedMeasurements: 2,
       pushedProfiles: 1,
+      pushedPreferences: 2,
       deletedMeasurements: 0
     });
 
@@ -278,7 +297,88 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
     expect(String(batchUpdateCall?.[1]?.body)).toContain('Medicoes!A2');
 
     const appendCalls = fetchMock.mock.calls.filter((c) => String(c[0]).includes(':append'));
-    expect(appendCalls.length).toBe(2); // m-new + user-1
+    expect(appendCalls.length).toBe(3); // m-new + user-1 + weightUnit
+  });
+
+  it('POST action=pull retorna measurements, profiles e preferences da aba Preferencias', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === 'https://oauth2.googleapis.com/token') {
+        return new Response(JSON.stringify({ access_token: 'ya29.test-token', expires_in: 3600 }), {
+          status: 200
+        });
+      }
+      if (url.includes('?fields=properties.title')) {
+        return new Response(
+          JSON.stringify({
+            properties: { title: 'SmartScale' },
+            sheets: [
+              { properties: { sheetId: 101, title: 'Medicoes' } },
+              { properties: { sheetId: 102, title: 'Perfil' } },
+              { properties: { sheetId: 103, title: 'Habitos' } },
+              { properties: { sheetId: 104, title: 'Preferencias' } }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/values:batchGet') && url.includes('Medicoes!1%3A1')) {
+        return new Response(
+          JSON.stringify({
+            valueRanges: [
+              { values: [[...MEDICOES_SHEET_HEADERS]] },
+              { values: [[...PERFIL_SHEET_HEADERS]] },
+              { values: [['id']] },
+              { values: [[...PREFERENCIAS_SHEET_HEADERS]] }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/values:batchGet')) {
+        return new Response(
+          JSON.stringify({
+            valueRanges: [
+              { values: [[...MEDICOES_SHEET_HEADERS]] },
+              { values: [[...PERFIL_SHEET_HEADERS]] },
+              {
+                values: [
+                  [...PREFERENCIAS_SHEET_HEADERS],
+                  ['themeMode', 'dark', '2026-12-10T09:00:00.000Z'],
+                  ['glassEnabled', 'true', '2026-12-10T09:00:00.000Z']
+                ]
+              }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const res = await onRequest({
+      request: new Request('https://scale.apenasgabs.dev/api/sheets-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'pull',
+          spreadsheetId: SAMPLE_SPREADSHEET_ID
+        })
+      }),
+      env: makeEnv()
+    });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      ok: boolean;
+      preferences: Array<{ key: string; value: string }>;
+    };
+    expect(body.ok).toBe(true);
+    expect(body.preferences).toEqual([
+      { key: 'themeMode', value: 'dark', updated_at: '2026-12-10T09:00:00.000Z' },
+      { key: 'glassEnabled', value: 'true', updated_at: '2026-12-10T09:00:00.000Z' }
+    ]);
   });
 
   it('POST action=push com deletedMeasurements remove linhas via batchUpdate deleteDimension em ordem decrescente', async () => {
@@ -306,7 +406,8 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
             sheets: [
               { properties: { sheetId: 101, title: 'Medicoes' } },
               { properties: { sheetId: 102, title: 'Perfil' } },
-              { properties: { sheetId: 103, title: 'Habitos' } }
+              { properties: { sheetId: 103, title: 'Habitos' } },
+              { properties: { sheetId: 104, title: 'Preferencias' } }
             ]
           }),
           { status: 200 }
@@ -318,7 +419,8 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
             valueRanges: [
               { values: [[...MEDICOES_SHEET_HEADERS]] },
               { values: [[...PERFIL_SHEET_HEADERS]] },
-              { values: [['id']] }
+              { values: [['id']] },
+              { values: [[...PREFERENCIAS_SHEET_HEADERS]] }
             ]
           }),
           { status: 200 }
@@ -379,6 +481,7 @@ describe('Cloudflare Pages Function /api/sheets-sync', () => {
       ok: true,
       pushedMeasurements: 0,
       pushedProfiles: 0,
+      pushedPreferences: 0,
       deletedMeasurements: 2
     });
     expect(captured.deleteBody?.requests).toEqual([

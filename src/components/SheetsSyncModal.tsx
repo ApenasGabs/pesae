@@ -13,6 +13,8 @@ import {
   fetchSheetsWorkerInfo,
   getEnvServiceAccountEmail,
   getEnvTemplateSpreadsheetUrl,
+  getSheetsUiPreferences,
+  saveSheetsUiPreferences,
   sheetsSyncService,
   validateAppsScriptUrl,
   validateSpreadsheetUrl
@@ -53,27 +55,6 @@ interface ActionFeedback {
   kind: 'success' | 'error' | 'info';
   message: string;
 }
-
-const UI_PREF_METRICS_KEY = 'smart_scale_sheets_ui_include_metrics';
-const UI_PREF_PETS_KEY = 'smart_scale_sheets_ui_include_pets';
-
-const readBooleanPref = (key: string, fallback: boolean): boolean => {
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw === null) return fallback;
-    return raw === 'true';
-  } catch {
-    return fallback;
-  }
-};
-
-const writeBooleanPref = (key: string, value: boolean): void => {
-  try {
-    localStorage.setItem(key, String(value));
-  } catch {
-    // Ignore storage errors in restricted environments
-  }
-};
 
 const formatLastSync = (iso?: string): string => {
   if (!iso) return 'Nunca sincronizado';
@@ -184,11 +165,11 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
   const [secretToken, setSecretToken] = useState(initialConfig.secretToken ?? '');
   const [enabled, setEnabled] = useState(initialHasTarget ? initialConfig.enabled : true);
   const [autoSync, setAutoSync] = useState(initialConfig.autoSync);
-  const [include22Metrics, setInclude22Metrics] = useState(() =>
-    readBooleanPref(UI_PREF_METRICS_KEY, true)
+  const [include22Metrics, setInclude22Metrics] = useState(
+    () => getSheetsUiPreferences().includeMetrics
   );
-  const [includePets, setIncludePets] = useState(() =>
-    readBooleanPref(UI_PREF_PETS_KEY, false)
+  const [includePets, setIncludePets] = useState(
+    () => getSheetsUiPreferences().includePets
   );
   const [showToken, setShowToken] = useState(false);
   const [showScriptCode, setShowScriptCode] = useState(false);
@@ -236,6 +217,9 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
           : Boolean(current.webAppUrl);
     setEnabled(hasConfiguredTarget ? current.enabled : true);
     setAutoSync(current.autoSync);
+    const uiPrefs = getSheetsUiPreferences();
+    setInclude22Metrics(uiPrefs.includeMetrics);
+    setIncludePets(uiPrefs.includePets);
     setShowAdvancedSetup(!hasConfiguredTarget);
     setConfirmDisconnect(false);
     setFeedback(null);
@@ -264,6 +248,10 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
   useEffect(() => {
     if (!isOpen || isConnectingOAuth) return;
     const current = sheetsSyncService.getConfig();
+    const uiPrefs = getSheetsUiPreferences();
+    setAutoSync(current.autoSync);
+    setInclude22Metrics(uiPrefs.includeMetrics);
+    setIncludePets(uiPrefs.includePets);
     const storedToken = getStoredOAuthToken();
     const sessionValid = hasUsableOAuthSession(storedToken);
     if (current.provider === 'google_oauth' && current.spreadsheetId) {
@@ -334,6 +322,11 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
       setShowAdvancedSetup(false);
 
       const syncRes = await sheetsSyncService.syncNow({ force: true });
+      const syncedCfg = sheetsSyncService.getConfig();
+      const syncedUiPrefs = getSheetsUiPreferences();
+      setAutoSync(syncedCfg.autoSync);
+      setInclude22Metrics(syncedUiPrefs.includeMetrics);
+      setIncludePets(syncedUiPrefs.includePets);
       onSyncDataChanged();
       setFeedback({
         kind: 'success',
@@ -493,6 +486,11 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
           setShowAdvancedSetup(false);
         }
 
+        const syncedCfg = sheetsSyncService.getConfig();
+        const syncedUiPrefs = getSheetsUiPreferences();
+        setAutoSync(syncedCfg.autoSync);
+        setInclude22Metrics(syncedUiPrefs.includeMetrics);
+        setIncludePets(syncedUiPrefs.includePets);
         onSyncDataChanged();
         setFeedback({
           kind: 'success',
@@ -521,6 +519,11 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
     setFeedback(null);
     try {
       const res = await sheetsSyncService.syncNow({ force: true });
+      const syncedCfg = sheetsSyncService.getConfig();
+      const syncedUiPrefs = getSheetsUiPreferences();
+      setAutoSync(syncedCfg.autoSync);
+      setInclude22Metrics(syncedUiPrefs.includeMetrics);
+      setIncludePets(syncedUiPrefs.includePets);
       onSyncDataChanged();
       setFeedback({
         kind: 'success',
@@ -543,17 +546,20 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
     setAutoSync(next);
     if (activeConfigValid) {
       sheetsSyncService.saveConfig(buildDraftConfig({ autoSync: next }));
+      void sheetsSyncService.enqueueAndSyncPreferences();
     }
   };
 
   const handleToggleMetrics = (next: boolean) => {
     setInclude22Metrics(next);
-    writeBooleanPref(UI_PREF_METRICS_KEY, next);
+    saveSheetsUiPreferences({ includeMetrics: next });
+    void sheetsSyncService.enqueueAndSyncPreferences();
   };
 
   const handleTogglePets = (next: boolean) => {
     setIncludePets(next);
-    writeBooleanPref(UI_PREF_PETS_KEY, next);
+    saveSheetsUiPreferences({ includePets: next });
+    void sheetsSyncService.enqueueAndSyncPreferences();
   };
 
   const resolvedTemplateHref = templateUrl || 'https://sheets.new';

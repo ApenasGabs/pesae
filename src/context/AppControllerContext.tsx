@@ -387,9 +387,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     const unsubscribeStatus = sheetsSyncService.subscribeStatus(setSyncStatus);
+    const unsubscribePreferences = sheetsSyncService.subscribePreferencesChanged(
+      (nextSettings) => {
+        setSettings(nextSettings);
+      }
+    );
     const cleanupOnline = sheetsSyncService.initAutoSyncListeners(() => {
-      const currentActive = StorageService.getActiveUser();
-      setRecords(StorageService.getMeasurements(currentActive.id));
+      handleSyncDataChanged();
     });
 
     if (
@@ -459,7 +463,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => {
       mounted = false;
       unsubscribeStatus();
+      unsubscribePreferences();
       cleanupOnline();
+      if (preferencesSyncTimerRef.current !== null) {
+        globalThis.clearTimeout(preferencesSyncTimerRef.current);
+        preferencesSyncTimerRef.current = null;
+      }
       if (appUrlOpenListener) {
         void appUrlOpenListener.remove().catch(() => undefined);
       }
@@ -532,9 +541,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const preferencesSyncTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+
   const handleUpdateSettings = (patch: Partial<AppSettings>) => {
     const next = StorageService.saveSettings(patch);
     setSettings(next);
+
+    const isSliderOnlyUpdate =
+      'glassOpacity' in patch &&
+      Object.keys(patch).length === 1 &&
+      patch.glassOpacity !== null;
+
+    if (preferencesSyncTimerRef.current !== null) {
+      globalThis.clearTimeout(preferencesSyncTimerRef.current);
+      preferencesSyncTimerRef.current = null;
+    }
+
+    if (isSliderOnlyUpdate) {
+      preferencesSyncTimerRef.current = globalThis.setTimeout(() => {
+        preferencesSyncTimerRef.current = null;
+        void sheetsSyncService.enqueueAndSyncPreferences();
+      }, 400);
+    } else {
+      void sheetsSyncService.enqueueAndSyncPreferences();
+    }
   };
 
   const handleImportComplete = (result: OkokImportResult) => {

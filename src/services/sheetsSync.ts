@@ -1,9 +1,14 @@
 import {
   ActivityLevel,
+  AppSettings,
+  ChartPeriod,
   Gender,
+  HeightUnit,
   MeasurementRecord,
+  ReminderPreferences,
   RemoteSheetMeasurementDeleteRef,
   RemoteSheetMeasurementRow,
+  RemoteSheetPreferenceRow,
   RemoteSheetProfileRow,
   SyncConfig,
   SyncConnectionResult,
@@ -15,8 +20,11 @@ import {
   SyncQueueItem,
   SyncRunResult,
   SyncStatus,
-  UserProfile
+  ThemeMode,
+  UserProfile,
+  WeightUnit
 } from '../types';
+import { normalizeGlassOpacity } from '../styles/tokens';
 import {
   StorageService,
   buildMeasurementFromOkokFields,
@@ -42,6 +50,58 @@ export const SYNC_STORAGE_KEYS = {
   CONFIG: 'smart_scale_sync_config',
   QUEUE: 'smart_scale_sync_queue'
 } as const;
+
+export const SHEETS_UI_PREF_KEYS = {
+  INCLUDE_METRICS: 'smart_scale_sheets_ui_include_metrics',
+  INCLUDE_PETS: 'smart_scale_sheets_ui_include_pets'
+} as const;
+
+export const PREFERENCES_QUEUE_PAYLOAD_ID = 'app_preferences';
+
+export interface SheetsUiPreferences {
+  includeMetrics: boolean;
+  includePets: boolean;
+}
+
+const readBooleanLocalPref = (key: string, fallback: boolean): boolean => {
+  try {
+    if (typeof localStorage === 'undefined') return fallback;
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    return raw === 'true';
+  } catch {
+    return fallback;
+  }
+};
+
+const writeBooleanLocalPref = (key: string, value: boolean): void => {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(key, String(value));
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+};
+
+export const getSheetsUiPreferences = (): SheetsUiPreferences => ({
+  includeMetrics: readBooleanLocalPref(SHEETS_UI_PREF_KEYS.INCLUDE_METRICS, true),
+  includePets: readBooleanLocalPref(SHEETS_UI_PREF_KEYS.INCLUDE_PETS, false)
+});
+
+export const saveSheetsUiPreferences = (
+  patch: Partial<SheetsUiPreferences>
+): SheetsUiPreferences => {
+  const current = getSheetsUiPreferences();
+  const next: SheetsUiPreferences = {
+    includeMetrics:
+      typeof patch.includeMetrics === 'boolean' ? patch.includeMetrics : current.includeMetrics,
+    includePets:
+      typeof patch.includePets === 'boolean' ? patch.includePets : current.includePets
+  };
+  writeBooleanLocalPref(SHEETS_UI_PREF_KEYS.INCLUDE_METRICS, next.includeMetrics);
+  writeBooleanLocalPref(SHEETS_UI_PREF_KEYS.INCLUDE_PETS, next.includePets);
+  return next;
+};
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const BASE_RETRY_DELAY_MS = 5_000;
@@ -219,9 +279,11 @@ interface AppsScriptResponseEnvelope {
   templateVersion?: string;
   pushedMeasurements?: number;
   pushedProfiles?: number;
+  pushedPreferences?: number;
   deletedMeasurements?: number;
   measurements?: RemoteSheetMeasurementRow[];
   profiles?: RemoteSheetProfileRow[];
+  preferences?: RemoteSheetPreferenceRow[];
 }
 
 const postToAppsScript = async (
@@ -302,13 +364,20 @@ export class AppsScriptSyncProvider implements SyncProvider {
   }
 
   async push(config: SyncConfig, payload: SyncPushPayload): Promise<SyncPushResult> {
+    const preferences = payload.preferences ?? [];
     const deletedMeasurements = payload.deletedMeasurements ?? [];
     if (
       payload.measurements.length === 0 &&
       payload.profiles.length === 0 &&
+      preferences.length === 0 &&
       deletedMeasurements.length === 0
     ) {
-      return { pushedMeasurements: 0, pushedProfiles: 0, deletedMeasurements: 0 };
+      return {
+        pushedMeasurements: 0,
+        pushedProfiles: 0,
+        pushedPreferences: 0,
+        deletedMeasurements: 0
+      };
     }
 
     const res = await postToAppsScript(
@@ -317,6 +386,7 @@ export class AppsScriptSyncProvider implements SyncProvider {
         action: 'push',
         measurements: payload.measurements,
         profiles: payload.profiles,
+        ...(preferences.length > 0 ? { preferences } : {}),
         ...(deletedMeasurements.length > 0 ? { deletedMeasurements } : {})
       },
       this.timeoutMs
@@ -329,6 +399,8 @@ export class AppsScriptSyncProvider implements SyncProvider {
           : payload.measurements.length,
       pushedProfiles:
         typeof res.pushedProfiles === 'number' ? res.pushedProfiles : payload.profiles.length,
+      pushedPreferences:
+        typeof res.pushedPreferences === 'number' ? res.pushedPreferences : preferences.length,
       deletedMeasurements:
         typeof res.deletedMeasurements === 'number'
           ? res.deletedMeasurements
@@ -340,7 +412,8 @@ export class AppsScriptSyncProvider implements SyncProvider {
     const res = await postToAppsScript(config, { action: 'pull' }, this.timeoutMs);
     return {
       measurements: Array.isArray(res.measurements) ? res.measurements : [],
-      profiles: Array.isArray(res.profiles) ? res.profiles : []
+      profiles: Array.isArray(res.profiles) ? res.profiles : [],
+      preferences: Array.isArray(res.preferences) ? res.preferences : []
     };
   }
 }
@@ -462,13 +535,20 @@ export class ServiceAccountSyncProvider implements SyncProvider {
   }
 
   async push(config: SyncConfig, payload: SyncPushPayload): Promise<SyncPushResult> {
+    const preferences = payload.preferences ?? [];
     const deletedMeasurements = payload.deletedMeasurements ?? [];
     if (
       payload.measurements.length === 0 &&
       payload.profiles.length === 0 &&
+      preferences.length === 0 &&
       deletedMeasurements.length === 0
     ) {
-      return { pushedMeasurements: 0, pushedProfiles: 0, deletedMeasurements: 0 };
+      return {
+        pushedMeasurements: 0,
+        pushedProfiles: 0,
+        pushedPreferences: 0,
+        deletedMeasurements: 0
+      };
     }
 
     const res = await postToSheetsWorker(
@@ -477,6 +557,7 @@ export class ServiceAccountSyncProvider implements SyncProvider {
         action: 'push',
         measurements: payload.measurements,
         profiles: payload.profiles,
+        ...(preferences.length > 0 ? { preferences } : {}),
         ...(deletedMeasurements.length > 0 ? { deletedMeasurements } : {})
       },
       this.timeoutMs
@@ -489,6 +570,8 @@ export class ServiceAccountSyncProvider implements SyncProvider {
           : payload.measurements.length,
       pushedProfiles:
         typeof res.pushedProfiles === 'number' ? res.pushedProfiles : payload.profiles.length,
+      pushedPreferences:
+        typeof res.pushedPreferences === 'number' ? res.pushedPreferences : preferences.length,
       deletedMeasurements:
         typeof res.deletedMeasurements === 'number'
           ? res.deletedMeasurements
@@ -500,7 +583,8 @@ export class ServiceAccountSyncProvider implements SyncProvider {
     const res = await postToSheetsWorker(config, { action: 'pull' }, this.timeoutMs);
     return {
       measurements: Array.isArray(res.measurements) ? res.measurements : [],
-      profiles: Array.isArray(res.profiles) ? res.profiles : []
+      profiles: Array.isArray(res.profiles) ? res.profiles : [],
+      preferences: Array.isArray(res.preferences) ? res.preferences : []
     };
   }
 }
@@ -613,6 +697,257 @@ export const sheetRowToMeasurement = (
   );
 };
 
+const DEFAULT_REMINDERS_FALLBACK: ReminderPreferences = {
+  weighInEnabled: false,
+  weighInTime: '07:30',
+  hydrationEnabled: false,
+  hydrationIntervalHours: 2,
+  hydrationStartTime: '08:00',
+  hydrationEndTime: '21:00'
+};
+
+const isThemeModeValue = (val: unknown): val is ThemeMode =>
+  val === 'light' || val === 'dark' || val === 'system';
+
+const isWeightUnitValue = (val: unknown): val is WeightUnit =>
+  val === 'kg' || val === 'lb' || val === 'st';
+
+const isHeightUnitValue = (val: unknown): val is HeightUnit =>
+  val === 'cm' || val === 'ft';
+
+const isChartPeriodValue = (val: unknown): val is ChartPeriod =>
+  val === '30d' || val === '90d' || val === '1y' || val === 'all';
+
+const parseRemoteBoolean = (raw: unknown): boolean | undefined => {
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'number') {
+    if (raw === 1) return true;
+    if (raw === 0) return false;
+    return undefined;
+  }
+  if (typeof raw === 'string') {
+    const normalized = raw.trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1' || normalized === 'yes' || normalized === 'sim') {
+      return true;
+    }
+    if (
+      normalized === 'false' ||
+      normalized === '0' ||
+      normalized === 'no' ||
+      normalized === 'nao' ||
+      normalized === 'não'
+    ) {
+      return false;
+    }
+  }
+  return undefined;
+};
+
+const parseRemoteReminders = (raw: unknown): ReminderPreferences | null => {
+  let obj: Record<string, unknown> | null = null;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    obj = raw as Record<string, unknown>;
+  } else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const decoded = JSON.parse(raw);
+      if (decoded && typeof decoded === 'object' && !Array.isArray(decoded)) {
+        obj = decoded as Record<string, unknown>;
+      }
+    } catch {
+      return null;
+    }
+  }
+  if (!obj) return null;
+
+  const rawInterval = obj.hydrationIntervalHours;
+  const intervalNum =
+    typeof rawInterval === 'number' || typeof rawInterval === 'string'
+      ? parseOptionalNumber(rawInterval)
+      : undefined;
+  return {
+    weighInEnabled:
+      parseRemoteBoolean(obj.weighInEnabled) ?? DEFAULT_REMINDERS_FALLBACK.weighInEnabled,
+    weighInTime:
+      typeof obj.weighInTime === 'string' && /^\d{2}:\d{2}$/.test(obj.weighInTime.trim())
+        ? obj.weighInTime.trim()
+        : DEFAULT_REMINDERS_FALLBACK.weighInTime,
+    hydrationEnabled:
+      parseRemoteBoolean(obj.hydrationEnabled) ?? DEFAULT_REMINDERS_FALLBACK.hydrationEnabled,
+    hydrationIntervalHours:
+      intervalNum !== undefined && intervalNum >= 1
+        ? Math.round(intervalNum)
+        : DEFAULT_REMINDERS_FALLBACK.hydrationIntervalHours,
+    hydrationStartTime:
+      typeof obj.hydrationStartTime === 'string' &&
+      /^\d{2}:\d{2}$/.test(obj.hydrationStartTime.trim())
+        ? obj.hydrationStartTime.trim()
+        : DEFAULT_REMINDERS_FALLBACK.hydrationStartTime,
+    hydrationEndTime:
+      typeof obj.hydrationEndTime === 'string' &&
+      /^\d{2}:\d{2}$/.test(obj.hydrationEndTime.trim())
+        ? obj.hydrationEndTime.trim()
+        : DEFAULT_REMINDERS_FALLBACK.hydrationEndTime
+  };
+};
+
+export interface ParsedRemotePreferences {
+  hasPreferences: boolean;
+  presentKeys: Set<string>;
+  settingsPatch: Partial<AppSettings>;
+  sheetsAutoSync?: boolean;
+  sheetsIncludeMetrics?: boolean;
+  sheetsIncludePets?: boolean;
+}
+
+export const preferencesToSheetRows = (
+  settings: AppSettings,
+  sheetsPrefs: { autoSync: boolean; includeMetrics: boolean; includePets: boolean },
+  updatedAt = new Date().toISOString()
+): RemoteSheetPreferenceRow[] => [
+  { key: 'themeMode', value: settings.themeMode, updated_at: updatedAt },
+  { key: 'glassEnabled', value: String(settings.glassEnabled), updated_at: updatedAt },
+  {
+    key: 'glassOpacity',
+    value: settings.glassOpacity === null ? 'null' : String(settings.glassOpacity),
+    updated_at: updatedAt
+  },
+  { key: 'weightUnit', value: settings.weightUnit, updated_at: updatedAt },
+  { key: 'heightUnit', value: settings.heightUnit, updated_at: updatedAt },
+  { key: 'defaultChartPeriod', value: settings.defaultChartPeriod, updated_at: updatedAt },
+  { key: 'privacyMode', value: String(settings.privacyMode), updated_at: updatedAt },
+  { key: 'reminders', value: JSON.stringify(settings.reminders), updated_at: updatedAt },
+  { key: 'sheetsAutoSync', value: String(sheetsPrefs.autoSync), updated_at: updatedAt },
+  { key: 'sheetsIncludeMetrics', value: String(sheetsPrefs.includeMetrics), updated_at: updatedAt },
+  { key: 'sheetsIncludePets', value: String(sheetsPrefs.includePets), updated_at: updatedAt }
+];
+
+export const sheetRowsToPreferences = (
+  rows: RemoteSheetPreferenceRow[]
+): ParsedRemotePreferences => {
+  const presentKeys = new Set<string>();
+  const settingsPatch: Partial<AppSettings> = {};
+  let sheetsAutoSync: boolean | undefined;
+  let sheetsIncludeMetrics: boolean | undefined;
+  let sheetsIncludePets: boolean | undefined;
+
+  for (const row of rows) {
+    const key = typeof row?.key === 'string' ? row.key.trim() : '';
+    if (!key) continue;
+    const rawValue = row.value;
+
+    switch (key) {
+      case 'themeMode': {
+        const val = typeof rawValue === 'string' ? rawValue.trim().toLowerCase() : '';
+        if (isThemeModeValue(val)) {
+          settingsPatch.themeMode = val;
+          presentKeys.add(key);
+        }
+        break;
+      }
+      case 'glassEnabled': {
+        const val = parseRemoteBoolean(rawValue);
+        if (val !== undefined) {
+          settingsPatch.glassEnabled = val;
+          presentKeys.add(key);
+        }
+        break;
+      }
+      case 'glassOpacity': {
+        if (
+          rawValue === null ||
+          rawValue === '' ||
+          (typeof rawValue === 'string' && rawValue.trim().toLowerCase() === 'null')
+        ) {
+          settingsPatch.glassOpacity = null;
+          presentKeys.add(key);
+        } else {
+          const num = parseOptionalNumber(rawValue);
+          if (num !== undefined) {
+            settingsPatch.glassOpacity = normalizeGlassOpacity(num);
+            presentKeys.add(key);
+          }
+        }
+        break;
+      }
+      case 'weightUnit': {
+        const val = typeof rawValue === 'string' ? rawValue.trim().toLowerCase() : '';
+        if (isWeightUnitValue(val)) {
+          settingsPatch.weightUnit = val;
+          presentKeys.add(key);
+        }
+        break;
+      }
+      case 'heightUnit': {
+        const val = typeof rawValue === 'string' ? rawValue.trim().toLowerCase() : '';
+        if (isHeightUnitValue(val)) {
+          settingsPatch.heightUnit = val;
+          presentKeys.add(key);
+        }
+        break;
+      }
+      case 'defaultChartPeriod': {
+        const val = typeof rawValue === 'string' ? rawValue.trim().toLowerCase() : '';
+        if (isChartPeriodValue(val)) {
+          settingsPatch.defaultChartPeriod = val;
+          presentKeys.add(key);
+        }
+        break;
+      }
+      case 'privacyMode': {
+        const val = parseRemoteBoolean(rawValue);
+        if (val !== undefined) {
+          settingsPatch.privacyMode = val;
+          presentKeys.add(key);
+        }
+        break;
+      }
+      case 'reminders': {
+        const parsed = parseRemoteReminders(rawValue);
+        if (parsed) {
+          settingsPatch.reminders = parsed;
+          presentKeys.add(key);
+        }
+        break;
+      }
+      case 'sheetsAutoSync': {
+        const val = parseRemoteBoolean(rawValue);
+        if (val !== undefined) {
+          sheetsAutoSync = val;
+          presentKeys.add(key);
+        }
+        break;
+      }
+      case 'sheetsIncludeMetrics': {
+        const val = parseRemoteBoolean(rawValue);
+        if (val !== undefined) {
+          sheetsIncludeMetrics = val;
+          presentKeys.add(key);
+        }
+        break;
+      }
+      case 'sheetsIncludePets': {
+        const val = parseRemoteBoolean(rawValue);
+        if (val !== undefined) {
+          sheetsIncludePets = val;
+          presentKeys.add(key);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  return {
+    hasPreferences: presentKeys.size > 0,
+    presentKeys,
+    settingsPatch,
+    sheetsAutoSync,
+    sheetsIncludeMetrics,
+    sheetsIncludePets
+  };
+};
+
 export const buildMeasurementUserTimestampKey = (userId: string, timestamp: string): string =>
   `${userId}::${getTimestampDedupKey(timestamp)}`;
 
@@ -626,6 +961,7 @@ const isOnline = (): boolean =>
   typeof navigator === 'undefined' || navigator.onLine !== false;
 
 type StatusListener = (status: SyncStatus) => void;
+type PreferencesListener = (settings: AppSettings) => void;
 
 export class SheetsSyncService {
   private customProvider: SyncProvider | null;
@@ -633,6 +969,7 @@ export class SheetsSyncService {
   private readonly appsScriptProvider = new AppsScriptSyncProvider();
   private readonly oauthProvider = new OAuthSheetsProvider();
   private statusListeners = new Set<StatusListener>();
+  private preferencesListeners = new Set<PreferencesListener>();
   private inFlightSync: Promise<SyncRunResult> | null = null;
   private flushChain: Promise<unknown> = Promise.resolve();
   private isSyncingFlag = false;
@@ -828,7 +1165,9 @@ export class SheetsSyncService {
             item &&
               typeof item === 'object' &&
               typeof item.id === 'string' &&
-              (item.entityType === 'measurement' || item.entityType === 'profile') &&
+              (item.entityType === 'measurement' ||
+                item.entityType === 'profile' ||
+                item.entityType === 'preferences') &&
               typeof item.payloadId === 'string'
           )
       );
@@ -914,9 +1253,20 @@ export class SheetsSyncService {
     };
   }
 
+  subscribePreferencesChanged(listener: PreferencesListener): () => void {
+    this.preferencesListeners.add(listener);
+    return () => {
+      this.preferencesListeners.delete(listener);
+    };
+  }
+
   private notifyListeners(): void {
     const status = this.getStatus();
     this.statusListeners.forEach((listener) => listener(status));
+  }
+
+  private notifyPreferencesListeners(settings: AppSettings): void {
+    this.preferencesListeners.forEach((listener) => listener(settings));
   }
 
   /**
@@ -931,6 +1281,10 @@ export class SheetsSyncService {
 
   enqueueProfile(profile: UserProfile): boolean {
     return this.upsertQueueItem('profile', profile.id);
+  }
+
+  enqueuePreferences(): boolean {
+    return this.upsertQueueItem('preferences', PREFERENCES_QUEUE_PAYLOAD_ID);
   }
 
   /**
@@ -971,7 +1325,10 @@ export class SheetsSyncService {
     return true;
   }
 
-  private upsertQueueItem(entityType: 'measurement' | 'profile', payloadId: string): boolean {
+  private upsertQueueItem(
+    entityType: 'measurement' | 'profile' | 'preferences',
+    payloadId: string
+  ): boolean {
     const nowIso = new Date().toISOString();
     const queue = this.getQueue();
     const existingIdx = queue.findIndex(
@@ -1011,6 +1368,8 @@ export class SheetsSyncService {
   async flushQueue(options: { force?: boolean; nowMs?: number } = {}): Promise<{
     pushedMeasurements: number;
     pushedProfiles: number;
+    pushedPreferences: number;
+    hasPushedPreferences: boolean;
     deletedMeasurements: number;
     pushedMeasurementIds: string[];
     pushedProfileIds: string[];
@@ -1029,6 +1388,8 @@ export class SheetsSyncService {
   private async executeFlushQueue(options: { force?: boolean; nowMs?: number } = {}): Promise<{
     pushedMeasurements: number;
     pushedProfiles: number;
+    pushedPreferences: number;
+    hasPushedPreferences: boolean;
     deletedMeasurements: number;
     pushedMeasurementIds: string[];
     pushedProfileIds: string[];
@@ -1042,6 +1403,8 @@ export class SheetsSyncService {
       return {
         pushedMeasurements: 0,
         pushedProfiles: 0,
+        pushedPreferences: 0,
+        hasPushedPreferences: false,
         deletedMeasurements: 0,
         pushedMeasurementIds: [],
         pushedProfileIds: [],
@@ -1062,6 +1425,8 @@ export class SheetsSyncService {
       return {
         pushedMeasurements: 0,
         pushedProfiles: 0,
+        pushedPreferences: 0,
+        hasPushedPreferences: false,
         deletedMeasurements: 0,
         pushedMeasurementIds: [],
         pushedProfileIds: [],
@@ -1083,10 +1448,12 @@ export class SheetsSyncService {
 
     const measurementsToPush: RemoteSheetMeasurementRow[] = [];
     const profilesToPush: RemoteSheetProfileRow[] = [];
+    const preferencesToPush: RemoteSheetPreferenceRow[] = [];
     const deletedMeasurementsToPush: RemoteSheetMeasurementDeleteRef[] = [];
     const pushedMeasurementIds: string[] = [];
     const pushedProfileIds: string[] = [];
     const deletedMeasurementIds: string[] = [];
+    let hasPushedPreferences = false;
     const sentItemSnapshots = new Map<
       string,
       { action: SyncQueueItem['action']; enqueuedAt: string }
@@ -1115,6 +1482,20 @@ export class SheetsSyncService {
           pushedProfileIds.push(user.id);
         }
         sentItemSnapshots.set(item.id, { action: item.action, enqueuedAt: item.enqueuedAt });
+      } else if (item.entityType === 'preferences') {
+        if (!hasPushedPreferences) {
+          const currentSettings = StorageService.getSettings();
+          const currentSheetsUi = getSheetsUiPreferences();
+          preferencesToPush.push(
+            ...preferencesToSheetRows(currentSettings, {
+              autoSync: config.autoSync,
+              includeMetrics: currentSheetsUi.includeMetrics,
+              includePets: currentSheetsUi.includePets
+            })
+          );
+          hasPushedPreferences = true;
+        }
+        sentItemSnapshots.set(item.id, { action: item.action, enqueuedAt: item.enqueuedAt });
       }
     }
 
@@ -1122,6 +1503,7 @@ export class SheetsSyncService {
       const result = await provider.push(config, {
         measurements: measurementsToPush,
         profiles: profilesToPush,
+        ...(preferencesToPush.length > 0 ? { preferences: preferencesToPush } : {}),
         ...(deletedMeasurementsToPush.length > 0
           ? { deletedMeasurements: deletedMeasurementsToPush }
           : {})
@@ -1143,6 +1525,11 @@ export class SheetsSyncService {
       return {
         pushedMeasurements: result.pushedMeasurements,
         pushedProfiles: result.pushedProfiles,
+        pushedPreferences:
+          typeof result.pushedPreferences === 'number'
+            ? result.pushedPreferences
+            : preferencesToPush.length,
+        hasPushedPreferences,
         deletedMeasurements:
           typeof result.deletedMeasurements === 'number'
             ? result.deletedMeasurements
@@ -1221,6 +1608,7 @@ export class SheetsSyncService {
       const queuedResult = await this.flushQueue({ force });
       let pushedMeasurements = queuedResult.pushedMeasurements;
       let pushedProfiles = queuedResult.pushedProfiles;
+      let pushedPreferences = queuedResult.pushedPreferences;
       const deletedMeasurements = queuedResult.deletedMeasurements;
 
       const pulled = await provider.pull(this.getConfig());
@@ -1306,7 +1694,44 @@ export class SheetsSyncService {
         StorageService.mergeMeasurements(newMeasurements);
       }
 
-      // 3. Backfill: envia registros locais estabilizados que ainda não estão na planilha
+      // 2.5. Aplicar preferências remotas (substitui preferências locais pelas da planilha)
+      const parsedPreferences = sheetRowsToPreferences(pulled.preferences ?? []);
+      const hasPendingPreferences = this.getQueue().some(
+        (q) => q.entityType === 'preferences'
+      );
+      let pulledPreferences = 0;
+
+      if (parsedPreferences.hasPreferences && !hasPendingPreferences) {
+        if (Object.keys(parsedPreferences.settingsPatch).length > 0) {
+          StorageService.saveSettings(parsedPreferences.settingsPatch);
+        }
+        if (
+          parsedPreferences.sheetsIncludeMetrics !== undefined ||
+          parsedPreferences.sheetsIncludePets !== undefined
+        ) {
+          saveSheetsUiPreferences({
+            ...(parsedPreferences.sheetsIncludeMetrics !== undefined
+              ? { includeMetrics: parsedPreferences.sheetsIncludeMetrics }
+              : {}),
+            ...(parsedPreferences.sheetsIncludePets !== undefined
+              ? { includePets: parsedPreferences.sheetsIncludePets }
+              : {})
+          });
+        }
+        if (parsedPreferences.sheetsAutoSync !== undefined) {
+          const latestCfg = this.getConfig();
+          if (latestCfg.autoSync !== parsedPreferences.sheetsAutoSync) {
+            this.saveConfig({
+              ...latestCfg,
+              autoSync: parsedPreferences.sheetsAutoSync
+            });
+          }
+        }
+        this.notifyPreferencesListeners(StorageService.getSettings());
+        pulledPreferences = parsedPreferences.presentKeys.size;
+      }
+
+      // 3. Backfill: envia registros locais estabilizados e preferências que ainda não estão na planilha
       const justPushedMeasurementIds = new Set(queuedResult.pushedMeasurementIds);
       const justPushedProfileIds = new Set(queuedResult.pushedProfileIds);
 
@@ -1323,13 +1748,35 @@ export class SheetsSyncService {
         .filter((u) => !remoteProfileIds.has(u.id) && !justPushedProfileIds.has(u.id))
         .map(profileToSheetRow);
 
-      if (missingMeasurements.length > 0 || missingProfiles.length > 0) {
+      const currentSettings = StorageService.getSettings();
+      const currentSheetsUi = getSheetsUiPreferences();
+      const currentConfig = this.getConfig();
+      const missingPreferences = queuedResult.hasPushedPreferences
+        ? []
+        : preferencesToSheetRows(currentSettings, {
+            autoSync: currentConfig.autoSync,
+            includeMetrics: currentSheetsUi.includeMetrics,
+            includePets: currentSheetsUi.includePets
+          }).filter((row) => row.key && !parsedPreferences.presentKeys.has(row.key));
+
+      if (
+        missingMeasurements.length > 0 ||
+        missingProfiles.length > 0 ||
+        missingPreferences.length > 0
+      ) {
         const backfillRes = await provider.push(this.getConfig(), {
           measurements: missingMeasurements,
-          profiles: missingProfiles
+          profiles: missingProfiles,
+          ...(missingPreferences.length > 0 ? { preferences: missingPreferences } : {})
         });
         pushedMeasurements += backfillRes.pushedMeasurements;
         pushedProfiles += backfillRes.pushedProfiles;
+        if (missingPreferences.length > 0) {
+          pushedPreferences +=
+            typeof backfillRes.pushedPreferences === 'number'
+              ? backfillRes.pushedPreferences
+              : missingPreferences.length;
+        }
       }
 
       const syncedAt = new Date().toISOString();
@@ -1342,9 +1789,11 @@ export class SheetsSyncService {
       return {
         pushedMeasurements,
         pushedProfiles,
+        pushedPreferences,
         deletedMeasurements,
         pulledMeasurements: newMeasurements.length,
         pulledProfiles: newProfiles.length,
+        pulledPreferences,
         skippedDuplicates,
         remainingQueue: this.getQueue().length,
         syncedAt
@@ -1394,6 +1843,18 @@ export class SheetsSyncService {
 
   async enqueueAndSyncProfile(profile: UserProfile): Promise<void> {
     this.enqueueProfile(profile);
+    await this.flushIfAutoSyncEnabled();
+  }
+
+  async enqueueAndSyncPreferences(): Promise<void> {
+    const config = this.getConfig();
+    const isLinked =
+      config.enabled &&
+      (this.getProvider(config).isConfigured(config) ||
+        (config.provider === 'google_oauth' && Boolean(config.spreadsheetId?.trim())));
+    if (!isLinked) return;
+
+    this.enqueuePreferences();
     await this.flushIfAutoSyncEnabled();
   }
 

@@ -59,10 +59,17 @@ export const HABITOS_SHEET_HEADERS = [
   'metadata_json'
 ] as const;
 
+export const PREFERENCIAS_SHEET_HEADERS = [
+  'key',
+  'value',
+  'updated_at'
+] as const;
+
 export const SHEET_SCHEMA_MAP = {
   Medicoes: MEDICOES_SHEET_HEADERS,
   Perfil: PERFIL_SHEET_HEADERS,
-  Habitos: HABITOS_SHEET_HEADERS
+  Habitos: HABITOS_SHEET_HEADERS,
+  Preferencias: PREFERENCIAS_SHEET_HEADERS
 } as const;
 
 export type SheetTabName = keyof typeof SHEET_SCHEMA_MAP;
