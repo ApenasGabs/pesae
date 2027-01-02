@@ -204,7 +204,7 @@ export const HabitQuickLogModal: React.FC<HabitQuickLogModalProps> = ({
       aria-modal="true"
       aria-label={isFasting ? 'Jejum Intermitente' : title}
       data-testid="habit-quick-log-modal"
-      className="fixed inset-0 z-50 bg-scrim/50 dark:bg-scrim/65 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-scrim/50 dark:bg-scrim/65 flex items-end sm:items-center justify-center safe-area-sheet-backdrop"
       onClick={onClose}
     >
       <form
@@ -420,7 +420,7 @@ export const HabitQuickLogModal: React.FC<HabitQuickLogModalProps> = ({
           )}
         </div>
 
-        <div className="shrink-0 flex items-center gap-3 px-5 py-3.5 border-t border-border">
+        <div className="shrink-0 flex items-center gap-3 px-5 pt-3.5 pb-[calc(0.875rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-3.5 border-t border-border">
           <button
             type="button"
             onClick={onClose}

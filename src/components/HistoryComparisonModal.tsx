@@ -48,7 +48,7 @@ export const HistoryComparisonModal: React.FC<HistoryComparisonModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-scrim/50 dark:bg-scrim/65 p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-scrim/50 dark:bg-scrim/65 safe-area-sheet-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="history-comparison-title"
@@ -151,7 +151,7 @@ export const HistoryComparisonModal: React.FC<HistoryComparisonModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-border bg-bg-app/60 flex justify-end shrink-0">
+        <div className="px-5 pt-3 pb-[calc(0.75rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-3 border-t border-border bg-bg-app/60 flex justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}

@@ -178,7 +178,7 @@ export const PetProfileModal: React.FC<PetProfileModalProps> = ({
       aria-modal="true"
       aria-label={pet ? `Editar pet ${pet.name}` : 'Cadastrar novo pet'}
       data-testid="pet-profile-modal"
-      className="fixed inset-0 z-50 bg-scrim/50 dark:bg-scrim/65 flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 bg-scrim/50 dark:bg-scrim/65 flex items-center justify-center safe-area-modal-backdrop"
       onClick={onClose}
     >
       <div

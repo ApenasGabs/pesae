@@ -33,11 +33,11 @@ export const QuickActionSheet: React.FC<QuickActionSheetProps> = ({
       aria-modal="true"
       aria-labelledby="quick-action-sheet-title"
       data-testid="quick-action-sheet"
-      className="fixed inset-0 z-50 bg-scrim/55 dark:bg-scrim/65 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-scrim/55 dark:bg-scrim/65 flex items-end sm:items-center justify-center safe-area-sheet-backdrop"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-surface border border-border rounded-t-3xl sm:rounded-3xl p-4 pb-6 space-y-4"
+        className="w-full max-w-md bg-surface border border-border rounded-t-3xl sm:rounded-3xl p-4 pb-[calc(1.5rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-6 space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-10 h-1 bg-border rounded-full mx-auto" aria-hidden="true" />

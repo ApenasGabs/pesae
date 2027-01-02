@@ -237,7 +237,7 @@ export const BioimpedanceGuideView: React.FC<BioimpedanceGuideViewProps> = ({
 
   return (
     <div
-      className="min-h-screen overflow-x-clip bg-bg-app text-text-primary py-4 pb-12 animate-fade-in"
+      className="min-h-screen overflow-x-clip bg-bg-app text-text-primary py-4 pb-[calc(3rem+env(safe-area-inset-bottom,0px))] animate-fade-in"
       data-testid="bioimpedance-guide-view"
     >
       <PageContainer maxWidth="xl" className="space-y-6">

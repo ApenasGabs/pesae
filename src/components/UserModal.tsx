@@ -164,7 +164,7 @@ export const UserModal: React.FC<UserModalProps> = ({
       aria-modal="true"
       aria-label="Gerenciar Perfis"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-scrim/50 dark:bg-scrim/65 animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center safe-area-modal-backdrop bg-scrim/50 dark:bg-scrim/65 animate-fade-in"
       data-testid="user-modal-backdrop"
     >
       <div

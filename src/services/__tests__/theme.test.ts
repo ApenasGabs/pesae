@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { applyThemeToDocument, subscribeToSystemTheme } from '../theme';
 
 describe('theme service', () => {
@@ -145,5 +145,24 @@ describe('theme service', () => {
 
     unsubscribe();
     expect(removed).toBe(true);
+  });
+
+  it('sincroniza o tema ativo com a ponte nativa Android (PesaeNativeTheme.syncTheme) quando disponível', () => {
+    const syncTheme = vi.fn();
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        PesaeNativeTheme: { syncTheme }
+      }
+    });
+
+    applyThemeToDocument('light', { glassEnabled: false });
+    expect(syncTheme).toHaveBeenLastCalledWith('#F8F9FA', false);
+
+    applyThemeToDocument('dark', { glassEnabled: false });
+    expect(syncTheme).toHaveBeenLastCalledWith('#0F172A', true);
+
+    applyThemeToDocument('dark', { glassEnabled: true });
+    expect(syncTheme).toHaveBeenLastCalledWith('#0A0E1B', true);
   });
 });

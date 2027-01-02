@@ -167,7 +167,7 @@ export const ProfileSyncConflictModal: React.FC<ProfileSyncConflictModalProps> =
       aria-modal="true"
       aria-labelledby="profile-sync-conflict-title"
       onClick={() => onResolve('cancel')}
-      className="fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-4 bg-scrim/60 animate-fade-in"
+      className="fixed inset-0 z-[60] flex items-center justify-center safe-area-modal-backdrop bg-scrim/60 animate-fade-in"
       data-testid="profile-sync-conflict-backdrop"
     >
       <div

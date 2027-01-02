@@ -620,7 +620,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
       aria-modal="true"
       aria-labelledby="sheets-sync-title"
       data-testid="google-sheets-view"
-      className="min-h-screen bg-bg-app text-text-primary py-4 pb-10 animate-fade-in"
+      className="min-h-screen bg-bg-app text-text-primary py-4 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] animate-fade-in"
     >
       <PageContainer maxWidth="xl" className="space-y-6">
         {/* Cabeçalho com botão voltar */}

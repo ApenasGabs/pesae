@@ -903,7 +903,7 @@ export const MeasurementDetails: React.FC<MeasurementDetailsProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Visualização ampliada da foto de progresso"
-          className="fixed inset-0 z-50 bg-scrim/50 dark:bg-scrim/65 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-scrim/50 dark:bg-scrim/65 flex items-center justify-center safe-area-modal-backdrop"
           onClick={() => setIsLightboxOpen(false)}
         >
           <div
