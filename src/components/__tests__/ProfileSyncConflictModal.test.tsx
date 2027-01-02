@@ -81,4 +81,24 @@ describe('ProfileSyncConflictModal', () => {
     expect(html).toContain('Manter ambos (família)');
     expect(html).toContain('Cancelar sincronização');
   });
+
+  it('mantém superfície 100% opaca sem glass-surface e layout compacto mobile com ações secundárias em 2 colunas', () => {
+    const conflict: ProfileConflictContext = {
+      localProfile,
+      remoteProfile: remotePrimary,
+      remoteProfiles: [remotePrimary]
+    };
+
+    const html = renderToStaticMarkup(
+      <ProfileSyncConflictModal conflict={conflict} onResolve={() => {}} />
+    );
+
+    const dialogMatch = html.match(/data-testid="profile-sync-conflict-dialog"[^>]*class="([^"]+)"/)
+      || html.match(/class="([^"]+)"[^>]*data-testid="profile-sync-conflict-dialog"/);
+    expect(dialogMatch?.[1]).toBeTruthy();
+    expect(dialogMatch?.[1]).toContain('bg-surface');
+    expect(dialogMatch?.[1]).not.toContain('glass-surface');
+    expect(html).toContain('grid-cols-2 gap-1.5 sm:gap-2');
+    expect(html).toContain('min-h-[44px]');
+  });
 });
