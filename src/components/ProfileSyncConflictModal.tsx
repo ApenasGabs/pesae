@@ -167,12 +167,12 @@ export const ProfileSyncConflictModal: React.FC<ProfileSyncConflictModalProps> =
       aria-modal="true"
       aria-labelledby="profile-sync-conflict-title"
       onClick={() => onResolve('cancel')}
-      className="fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-4 bg-scrim/60 animate-fade-in"
+      className="fixed inset-0 z-[60] flex items-center justify-center safe-area-modal-backdrop bg-scrim/60 animate-fade-in"
       data-testid="profile-sync-conflict-backdrop"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-lg bg-surface border border-border rounded-3xl shadow-2xl max-h-[92dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden"
+        className="relative w-full max-w-lg bg-surface border border-border rounded-3xl shadow-2xl max-h-[min(92dvh,100%)] sm:max-h-[min(90dvh,100%)] flex flex-col overflow-hidden"
         data-testid="profile-sync-conflict-dialog"
       >
         <header className="shrink-0 flex items-center justify-between gap-2 px-3.5 pt-2.5 pb-2 sm:px-5 sm:pt-4 sm:pb-3 border-b border-border">

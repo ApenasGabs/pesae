@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { AppProvider, useAppController } from './context/AppControllerContext';
 import { AppModals } from './components/AppModals';
 import { BottomNav } from './components/BottomNav';
@@ -35,6 +35,12 @@ const AppShell: React.FC = () => {
     isSyncModalOpen
   });
 
+  useEffect(() => {
+    if (isFullscreenRoute(activeRoute) && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo(0, 0);
+    }
+  }, [activeRoute]);
+
   return (
     <>
       {isFullscreenRoute(activeRoute) ? (
@@ -43,8 +49,8 @@ const AppShell: React.FC = () => {
         <div
           className={`min-h-screen overflow-x-clip bg-bg-app text-text-primary flex flex-col justify-between ${
             isFocusedFlow
-              ? 'pb-[calc(1rem+env(safe-area-inset-bottom))]'
-              : 'pb-[calc(6rem+env(safe-area-inset-bottom))]'
+              ? 'pb-[calc(1rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))]'
+              : 'pb-[calc(6rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))]'
           } selection:bg-brand selection:text-on-brand transition-colors duration-200`}
         >
           <AppRoutes route={activeRoute} />

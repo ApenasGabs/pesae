@@ -119,11 +119,11 @@ export const ManualWeightModal: React.FC<ManualWeightModalProps> = ({
       aria-modal="true"
       aria-label="Registro Manual de Peso"
       data-testid="manual-weight-modal"
-      className="fixed inset-0 z-50 bg-bg-app overflow-y-auto"
+      className="fixed inset-0 z-50 bg-bg-app overflow-y-auto safe-area-fullscreen"
     >
       <form
         onSubmit={handleSubmit}
-        className="max-w-md mx-auto min-h-screen px-4 py-4 flex flex-col justify-between"
+        className="max-w-md mx-auto min-h-full px-4 py-4 flex flex-col justify-between"
       >
         <div className="space-y-5">
           {/* Header */}

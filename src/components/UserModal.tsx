@@ -164,12 +164,12 @@ export const UserModal: React.FC<UserModalProps> = ({
       aria-modal="true"
       aria-label="Gerenciar Perfis"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-scrim/50 dark:bg-scrim/65 animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center safe-area-modal-backdrop bg-scrim/50 dark:bg-scrim/65 animate-fade-in"
       data-testid="user-modal-backdrop"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-lg bg-surface glass-surface border border-border rounded-3xl shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden"
+        className="relative w-full max-w-lg bg-surface glass-surface border border-border rounded-3xl shadow-2xl max-h-[min(90dvh,100%)] flex flex-col overflow-hidden"
         data-testid="user-modal-dialog"
       >
         <div className="shrink-0 flex items-center justify-between px-5 pt-4 pb-3 border-b border-border">

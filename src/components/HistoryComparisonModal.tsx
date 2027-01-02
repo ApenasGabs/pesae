@@ -48,13 +48,13 @@ export const HistoryComparisonModal: React.FC<HistoryComparisonModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-scrim/50 dark:bg-scrim/65 p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-scrim/50 dark:bg-scrim/65 safe-area-sheet-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="history-comparison-title"
       data-testid="history-comparison-modal"
     >
-      <div className="w-full sm:max-w-2xl max-h-[90dvh] flex flex-col bg-surface glass-surface border border-border rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
+      <div className="w-full sm:max-w-2xl max-h-[min(90dvh,100%)] flex flex-col bg-surface glass-surface border border-border rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -151,7 +151,7 @@ export const HistoryComparisonModal: React.FC<HistoryComparisonModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-border bg-bg-app/60 flex justify-end shrink-0">
+        <div className="px-5 pt-3 pb-[calc(0.75rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-3 border-t border-border bg-bg-app/60 flex justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}

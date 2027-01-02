@@ -59,7 +59,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     <nav
       aria-label="Navegação principal"
       data-testid="bottom-nav"
-      className="fixed bottom-0 inset-x-0 z-40 bg-surface glass-surface border-t border-border pb-[env(safe-area-inset-bottom)] transition-colors"
+      className="fixed bottom-0 inset-x-0 z-40 bg-surface glass-surface border-t border-border pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))] transition-colors"
     >
       <div className="max-w-3xl mx-auto px-2 h-16 grid grid-cols-4 gap-2 items-center">
         {items.map((item) => {

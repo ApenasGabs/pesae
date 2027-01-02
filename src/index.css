@@ -125,11 +125,50 @@
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     overflow-x: clip;
   }
+
+  #root {
+    padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    padding-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+    padding-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  }
+
+  #root > .min-h-screen {
+    min-height: calc(100vh - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    min-height: calc(100dvh - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+  }
 }
 
 @layer components {
   .glass-surface {
     background-color: var(--color-surface);
+  }
+
+  .safe-area-fullscreen {
+    padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    padding-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+    padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    padding-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  }
+
+  .safe-area-modal-backdrop {
+    padding-top: calc(0.75rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    padding-right: calc(0.75rem + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
+    padding-bottom: calc(0.75rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+    padding-left: calc(0.75rem + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+  }
+
+  .safe-area-sheet-backdrop {
+    padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  }
+
+  @media (min-width: 640px) {
+    .safe-area-modal-backdrop,
+    .safe-area-sheet-backdrop {
+      padding-top: calc(1rem + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+      padding-right: calc(1rem + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
+      padding-bottom: calc(1rem + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+      padding-left: calc(1rem + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+    }
   }
 }
 

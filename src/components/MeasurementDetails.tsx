@@ -903,11 +903,11 @@ export const MeasurementDetails: React.FC<MeasurementDetailsProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Visualização ampliada da foto de progresso"
-          className="fixed inset-0 z-50 bg-scrim/50 dark:bg-scrim/65 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-scrim/50 dark:bg-scrim/65 flex items-center justify-center safe-area-modal-backdrop"
           onClick={() => setIsLightboxOpen(false)}
         >
           <div
-            className="relative max-w-xl w-full bg-surface glass-surface border border-border rounded-3xl p-3 space-y-3 shadow-xl"
+            className="relative max-w-xl w-full max-h-full overflow-y-auto bg-surface glass-surface border border-border rounded-3xl p-3 space-y-3 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-1">

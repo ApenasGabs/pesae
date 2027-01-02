@@ -11,7 +11,7 @@ describe('BottomBar (dock da Home com vidro apenas no fundo)', () => {
     );
 
     expect(html).toContain('data-testid="bottom-bar"');
-    expect(html).toContain('bottom-[calc(4rem+env(safe-area-inset-bottom))]');
+    expect(html).toContain('bottom-[calc(4rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))]');
     expect(html).toContain('bg-bg-app glass-surface border-t border-border');
     expect(html).toContain('Pesar agora');
     expect(html).toContain('aria-label="Outras formas de registrar"');

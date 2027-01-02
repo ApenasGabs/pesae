@@ -7,6 +7,10 @@ import {
 
 export type EffectiveTheme = 'light' | 'dark';
 
+interface PesaeNativeThemeBridge {
+  syncTheme?: (hexColor: string, isDark: boolean) => void;
+}
+
 export const getSystemPrefersDark = (): boolean => {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return true;
@@ -48,6 +52,12 @@ export const applyThemeToDocument = (
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', metaColor);
+    }
+
+    if (typeof window !== 'undefined') {
+      const nativeBridge = (window as Window & { PesaeNativeTheme?: PesaeNativeThemeBridge })
+        .PesaeNativeTheme;
+      nativeBridge?.syncTheme?.(metaColor, effective === 'dark');
     }
   }
 
