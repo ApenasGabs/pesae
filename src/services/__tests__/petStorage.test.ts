@@ -112,6 +112,45 @@ describe('petStorage service', () => {
       expect(PetStorageService.getPets()).toHaveLength(0);
       expect(PetStorageService.getPetMeasurements(thor.id)).toHaveLength(0);
     });
+
+    it('faz merge idempotente de pets e pesagens de pets', () => {
+      PetStorageService.savePet(thor);
+      const luna: PetProfile = {
+        id: 'pet-luna',
+        name: 'Luna',
+        species: 'cat',
+        reminder: DEFAULT_PET_REMINDER,
+        createdAt: '2026-12-02T10:00:00.000Z'
+      };
+      PetStorageService.mergePets([{ ...thor, targetWeightKg: 7.1 }, luna]);
+      const pets = PetStorageService.getPets();
+      expect(pets).toHaveLength(2);
+      expect(pets.find((p) => p.id === 'pet-thor')?.targetWeightKg).toBe(7.1);
+
+      const rec1: PetWeightRecord = {
+        id: 'pr-1',
+        petId: thor.id,
+        timestamp: '2026-12-10T10:00:00.000Z',
+        petWeightKg: 7.4,
+        combinedWeightKg: 79.4,
+        ownerWeightKg: 72.0,
+        source: 'ble'
+      };
+      const rec2: PetWeightRecord = {
+        id: 'pr-2',
+        petId: luna.id,
+        timestamp: '2026-12-17T10:00:00.000Z',
+        petWeightKg: 4.1,
+        combinedWeightKg: 76.1,
+        ownerWeightKg: 72.0,
+        source: 'manual'
+      };
+      PetStorageService.savePetMeasurement(rec1);
+      PetStorageService.mergePetMeasurements([rec1, rec2]);
+      const all = PetStorageService.getPetMeasurements();
+      expect(all).toHaveLength(2);
+      expect(all[0].id).toBe('pr-2');
+    });
   });
 
   describe('lembretes de pet', () => {

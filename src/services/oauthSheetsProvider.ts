@@ -5,6 +5,10 @@ import {
 import {
   RemoteSheetMeasurementDeleteRef,
   RemoteSheetMeasurementRow,
+  RemoteSheetPetDeleteRef,
+  RemoteSheetPetMeasurementDeleteRef,
+  RemoteSheetPetMeasurementRow,
+  RemoteSheetPetRow,
   RemoteSheetPreferenceRow,
   RemoteSheetProfileRow,
   SyncConfig,
@@ -169,7 +173,7 @@ const ensureTabsAndHeaders = async (
         range: `${tab}!A1`,
         values: [[...SHEET_SCHEMA_MAP[tab]]]
       });
-    } else if (tab === 'Perfil') {
+    } else if (tab === 'Perfil' || tab === 'Pets' || tab === 'PesagensPets') {
       const existingSet = new Set(normalizedExisting);
       const missingColumns = SHEET_SCHEMA_MAP[tab].filter((col) => !existingSet.has(col));
       if (missingColumns.length > 0) {
@@ -231,7 +235,7 @@ const rowsToObjects = (values: unknown[][] | undefined): Array<Record<string, un
 const upsertTabRows = async (
   spreadsheetId: string,
   accessToken: string,
-  tabName: 'Medicoes' | 'Perfil' | 'Preferencias',
+  tabName: SheetTabName,
   headers: readonly string[],
   items: Array<Record<string, unknown>>,
   existingValues: unknown[][] | undefined,
@@ -317,10 +321,18 @@ const normalizeDeleteTimestampKey = (raw: unknown): string => {
   return Number.isFinite(parsed) ? String(Math.floor(parsed / 1000)) : str;
 };
 
+interface GenericDeleteRef {
+  id?: string;
+  user_id?: string;
+  pet_id?: string;
+  timestamp?: string;
+}
+
 const findRowIndicesToDelete = (
   existingValues: unknown[][] | undefined,
   headers: readonly string[],
-  refs: RemoteSheetMeasurementDeleteRef[]
+  refs: GenericDeleteRef[],
+  fallbackOwnerField?: 'user_id' | 'pet_id'
 ): number[] => {
   if (!existingValues || existingValues.length < 2 || refs.length === 0) return [];
 
@@ -330,21 +342,23 @@ const findRowIndicesToDelete = (
   const sheetHeaders = rawHeaders.some(Boolean) ? rawHeaders : [...headers];
 
   const idColIndex = sheetHeaders.indexOf('id');
-  const userIdColIndex = sheetHeaders.indexOf('user_id');
-  const timestampColIndex = sheetHeaders.indexOf('timestamp');
+  const ownerColIndex = fallbackOwnerField ? sheetHeaders.indexOf(fallbackOwnerField) : -1;
+  const timestampColIndex = fallbackOwnerField ? sheetHeaders.indexOf('timestamp') : -1;
 
   const targetIds = new Set(
     refs.map((r) => String(r.id ?? '').trim()).filter(Boolean)
   );
-  const targetUserTsKeys = new Set(
-    refs
-      .map((r) => {
-        const uid = String(r.user_id ?? '').trim();
-        const tsKey = normalizeDeleteTimestampKey(r.timestamp);
-        return uid && tsKey ? `${uid}|${tsKey}` : '';
-      })
-      .filter(Boolean)
-  );
+  const targetOwnerTsKeys = fallbackOwnerField
+    ? new Set(
+        refs
+          .map((r) => {
+            const ownerVal = String(r[fallbackOwnerField] ?? '').trim();
+            const tsKey = normalizeDeleteTimestampKey(r.timestamp);
+            return ownerVal && tsKey ? `${ownerVal}|${tsKey}` : '';
+          })
+          .filter(Boolean)
+      )
+    : new Set<string>();
 
   const matchedIndices: number[] = [];
   for (let r = 1; r < existingValues.length; r++) {
@@ -352,16 +366,21 @@ const findRowIndicesToDelete = (
     const rowId = idColIndex >= 0 ? String(row[idColIndex] ?? '').trim() : '';
     const matchedById = Boolean(rowId && targetIds.has(rowId));
 
-    let matchedByUserTs = false;
-    if (!matchedById && userIdColIndex >= 0 && timestampColIndex >= 0 && targetUserTsKeys.size > 0) {
-      const uid = String(row[userIdColIndex] ?? '').trim();
+    let matchedByOwnerTs = false;
+    if (
+      !matchedById &&
+      ownerColIndex >= 0 &&
+      timestampColIndex >= 0 &&
+      targetOwnerTsKeys.size > 0
+    ) {
+      const ownerVal = String(row[ownerColIndex] ?? '').trim();
       const tsKey = normalizeDeleteTimestampKey(row[timestampColIndex]);
-      if (uid && tsKey && targetUserTsKeys.has(`${uid}|${tsKey}`)) {
-        matchedByUserTs = true;
+      if (ownerVal && tsKey && targetOwnerTsKeys.has(`${ownerVal}|${tsKey}`)) {
+        matchedByOwnerTs = true;
       }
     }
 
-    if (matchedById || matchedByUserTs) {
+    if (matchedById || matchedByOwnerTs) {
       matchedIndices.push(r);
     }
   }
@@ -385,14 +404,15 @@ const extractSheetIdsMap = (meta: SpreadsheetMetaResponse): Record<string, numbe
 const deleteTabRows = async (
   spreadsheetId: string,
   accessToken: string,
-  tabName: 'Medicoes',
+  tabName: 'Medicoes' | 'Pets' | 'PesagensPets',
   headers: readonly string[],
-  refs: RemoteSheetMeasurementDeleteRef[],
+  refs: GenericDeleteRef[],
   existingValues: unknown[][] | undefined,
   knownSheetId: number | undefined,
-  timeoutMs = DEFAULT_TIMEOUT_MS
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  fallbackOwnerField?: 'user_id' | 'pet_id'
 ): Promise<number> => {
-  const rowIndices = findRowIndicesToDelete(existingValues, headers, refs);
+  const rowIndices = findRowIndicesToDelete(existingValues, headers, refs, fallbackOwnerField);
   if (rowIndices.length === 0) return 0;
 
   let sheetId = knownSheetId;
@@ -584,17 +604,30 @@ export class OAuthSheetsProvider implements SyncProvider {
   async push(config: SyncConfig, payload: SyncPushPayload): Promise<SyncPushResult> {
     const preferences = payload.preferences ?? [];
     const deletedMeasurementsRefs = payload.deletedMeasurements ?? [];
+    const pets = payload.pets ?? [];
+    const petMeasurements = payload.petMeasurements ?? [];
+    const deletedPetsRefs: RemoteSheetPetDeleteRef[] = payload.deletedPets ?? [];
+    const deletedPetMeasurementsRefs: RemoteSheetPetMeasurementDeleteRef[] =
+      payload.deletedPetMeasurements ?? [];
     if (
       payload.measurements.length === 0 &&
       payload.profiles.length === 0 &&
       preferences.length === 0 &&
-      deletedMeasurementsRefs.length === 0
+      deletedMeasurementsRefs.length === 0 &&
+      pets.length === 0 &&
+      petMeasurements.length === 0 &&
+      deletedPetsRefs.length === 0 &&
+      deletedPetMeasurementsRefs.length === 0
     ) {
       return {
         pushedMeasurements: 0,
         pushedProfiles: 0,
         pushedPreferences: 0,
-        deletedMeasurements: 0
+        deletedMeasurements: 0,
+        pushedPets: 0,
+        pushedPetMeasurements: 0,
+        deletedPets: 0,
+        deletedPetMeasurements: 0
       };
     }
 
@@ -603,7 +636,7 @@ export class OAuthSheetsProvider implements SyncProvider {
     const spreadsheetId = provisioned.spreadsheetId;
 
     const existingBatch = await googleApiFetch<ValuesBatchGetResponse>(
-      `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes!A:AB')}&ranges=${encodeURIComponent('Perfil!A:H')}&ranges=${encodeURIComponent('Preferencias!A:C')}`,
+      `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes!A:AB')}&ranges=${encodeURIComponent('Perfil!A:J')}&ranges=${encodeURIComponent('Preferencias!A:C')}&ranges=${encodeURIComponent('Pets!A:J')}&ranges=${encodeURIComponent('PesagensPets!A:H')}`,
       token,
       {},
       this.timeoutMs
@@ -612,6 +645,8 @@ export class OAuthSheetsProvider implements SyncProvider {
     const medicoesValues = existingBatch.valueRanges?.[0]?.values;
     const perfilValues = existingBatch.valueRanges?.[1]?.values;
     const preferenciasValues = existingBatch.valueRanges?.[2]?.values;
+    const petsValues = existingBatch.valueRanges?.[3]?.values;
+    const petMeasurementsValues = existingBatch.valueRanges?.[4]?.values;
 
     const pushedMeasurements = await upsertTabRows(
       spreadsheetId,
@@ -628,10 +663,11 @@ export class OAuthSheetsProvider implements SyncProvider {
       token,
       'Medicoes',
       SHEET_SCHEMA_MAP.Medicoes,
-      deletedMeasurementsRefs,
+      deletedMeasurementsRefs as RemoteSheetMeasurementDeleteRef[],
       medicoesValues,
       provisioned.sheetIds?.Medicoes,
-      this.timeoutMs
+      this.timeoutMs,
+      'user_id'
     );
 
     const pushedProfiles = await upsertTabRows(
@@ -655,11 +691,58 @@ export class OAuthSheetsProvider implements SyncProvider {
       'key'
     );
 
+    const pushedPets = await upsertTabRows(
+      spreadsheetId,
+      token,
+      'Pets',
+      SHEET_SCHEMA_MAP.Pets,
+      pets as Array<Record<string, unknown>>,
+      petsValues,
+      this.timeoutMs
+    );
+
+    const deletedPets = await deleteTabRows(
+      spreadsheetId,
+      token,
+      'Pets',
+      SHEET_SCHEMA_MAP.Pets,
+      deletedPetsRefs,
+      petsValues,
+      provisioned.sheetIds?.Pets,
+      this.timeoutMs
+    );
+
+    const pushedPetMeasurements = await upsertTabRows(
+      spreadsheetId,
+      token,
+      'PesagensPets',
+      SHEET_SCHEMA_MAP.PesagensPets,
+      petMeasurements as Array<Record<string, unknown>>,
+      petMeasurementsValues,
+      this.timeoutMs
+    );
+
+    const deletedPetMeasurements = await deleteTabRows(
+      spreadsheetId,
+      token,
+      'PesagensPets',
+      SHEET_SCHEMA_MAP.PesagensPets,
+      deletedPetMeasurementsRefs,
+      petMeasurementsValues,
+      provisioned.sheetIds?.PesagensPets,
+      this.timeoutMs,
+      'pet_id'
+    );
+
     return {
       pushedMeasurements,
       pushedProfiles,
       pushedPreferences,
-      deletedMeasurements
+      deletedMeasurements,
+      pushedPets,
+      pushedPetMeasurements,
+      deletedPets,
+      deletedPetMeasurements
     };
   }
 
@@ -669,7 +752,7 @@ export class OAuthSheetsProvider implements SyncProvider {
     const spreadsheetId = provisioned.spreadsheetId;
 
     const batch = await googleApiFetch<ValuesBatchGetResponse>(
-      `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes!A:AB')}&ranges=${encodeURIComponent('Perfil!A:H')}&ranges=${encodeURIComponent('Preferencias!A:C')}`,
+      `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes!A:AB')}&ranges=${encodeURIComponent('Perfil!A:J')}&ranges=${encodeURIComponent('Preferencias!A:C')}&ranges=${encodeURIComponent('Pets!A:J')}&ranges=${encodeURIComponent('PesagensPets!A:H')}`,
       token,
       {},
       this.timeoutMs
@@ -678,7 +761,11 @@ export class OAuthSheetsProvider implements SyncProvider {
     return {
       measurements: rowsToObjects(batch.valueRanges?.[0]?.values) as RemoteSheetMeasurementRow[],
       profiles: rowsToObjects(batch.valueRanges?.[1]?.values) as RemoteSheetProfileRow[],
-      preferences: rowsToObjects(batch.valueRanges?.[2]?.values) as RemoteSheetPreferenceRow[]
+      preferences: rowsToObjects(batch.valueRanges?.[2]?.values) as RemoteSheetPreferenceRow[],
+      pets: rowsToObjects(batch.valueRanges?.[3]?.values) as RemoteSheetPetRow[],
+      petMeasurements: rowsToObjects(
+        batch.valueRanges?.[4]?.values
+      ) as RemoteSheetPetMeasurementRow[]
     };
   }
 }

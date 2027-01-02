@@ -735,7 +735,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const handleSavePet = (pet: PetProfile) => {
-    setPets(PetStorageService.savePet(pet));
+    const nextPets = PetStorageService.savePet(pet);
+    setPets(nextPets);
+    const savedPet = nextPets.find((p) => p.id === pet.id) ?? pet;
+    void sheetsSyncService.enqueueAndSyncPet(savedPet);
     const postAction = resolvePostPetCreateAction(
       pendingWeighAfterPetCreateRef.current,
       pet.id
@@ -747,8 +750,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const handleDeletePet = (petId: string) => {
+    const affectedMeasurements = PetStorageService.getPetMeasurements(petId);
     setPets(PetStorageService.deletePet(petId));
     setPetMeasurements(PetStorageService.getPetMeasurements());
+    void sheetsSyncService.enqueueAndSyncPetDeletion(petId, affectedMeasurements);
   };
 
   const handleOpenWeighPet = (petId?: string) => {
@@ -799,6 +804,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ) => {
     PetStorageService.savePetMeasurement(record);
     setPetMeasurements(PetStorageService.getPetMeasurements());
+    void sheetsSyncService.enqueueAndSyncPetMeasurement(record);
 
     if (options.alsoSaveOwnerWeight && record.ownerWeightKg > 0) {
       const measurementDate = new Date(record.timestamp);
@@ -824,8 +830,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const handleDeletePetMeasurement = (recordId: string) => {
+    const recordToDelete = petMeasurements.find((r) => r.id === recordId);
     PetStorageService.deletePetMeasurement(recordId);
     setPetMeasurements(PetStorageService.getPetMeasurements());
+    if (recordToDelete) {
+      void sheetsSyncService.enqueueAndSyncPetMeasurementDeletion(recordToDelete);
+    } else {
+      void sheetsSyncService.enqueueAndSyncPetMeasurementDeletion({ id: recordId });
+    }
   };
 
   const registerOverlay = useCallback((id: NavModalId, onClose: () => void) => {

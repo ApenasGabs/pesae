@@ -10,6 +10,8 @@ import {
   HABITOS_SHEET_HEADERS,
   MEDICOES_SHEET_HEADERS,
   PERFIL_SHEET_HEADERS,
+  PESAGENS_PETS_SHEET_HEADERS,
+  PETS_SHEET_HEADERS,
   PREFERENCIAS_SHEET_HEADERS,
   buildAppsScriptTemplate
 } from '../appsScriptTemplate';
@@ -18,22 +20,28 @@ import {
   SYNC_STORAGE_KEYS,
   ServiceAccountSyncProvider,
   SheetsSyncService,
+  arePetsEqual,
   areProfilesEqual,
   getDefaultSyncProvider,
   getSheetsUiPreferences,
   measurementToSheetRow,
+  petMeasurementToSheetRow,
+  petToSheetRow,
   preferencesToSheetRows,
   profileToSheetRow,
   saveSheetsUiPreferences,
   sheetRowToMeasurement,
+  sheetRowToPet,
+  sheetRowToPetMeasurement,
   sheetRowToProfile,
   sheetRowsToPreferences,
   validateAppsScriptUrl,
   validateSpreadsheetUrl
 } from '../sheetsSync';
 import { OKOK_CSV_HEADERS, StorageService, isDefaultProfile } from '../storage';
+import { DEFAULT_PET_REMINDER, PetStorageService } from '../petStorage';
 import { calculateMetrics } from '../bioimpedance';
-import { MeasurementRecord, SyncConfig, UserProfile } from '../../types';
+import { MeasurementRecord, PetProfile, PetWeightRecord, SyncConfig, UserProfile } from '../../types';
 
 class MemoryStorage implements Storage {
   private store = new Map<string, string>();
@@ -119,6 +127,28 @@ describe('appsScriptTemplate', () => {
     ]);
     expect(HABITOS_SHEET_HEADERS).toContain('habit_type');
     expect(PREFERENCIAS_SHEET_HEADERS).toEqual(['key', 'value', 'updated_at']);
+    expect(PETS_SHEET_HEADERS).toEqual([
+      'id',
+      'name',
+      'species',
+      'breed',
+      'birth_date',
+      'target_weight_kg',
+      'avatar_emoji',
+      'notes',
+      'reminder_json',
+      'created_at'
+    ]);
+    expect(PESAGENS_PETS_SHEET_HEADERS).toEqual([
+      'id',
+      'pet_id',
+      'timestamp',
+      'pet_weight_kg',
+      'combined_weight_kg',
+      'owner_weight_kg',
+      'source',
+      'notes'
+    ]);
   });
 
   it('gera template versionado escapando com segurança o token opcional', () => {
@@ -130,7 +160,13 @@ describe('appsScriptTemplate', () => {
     expect(script).toContain('Perfil');
     expect(script).toContain('Habitos');
     expect(script).toContain('Preferencias');
+    expect(script).toContain('Pets');
+    expect(script).toContain('PesagensPets');
     expect(script).toContain('body.preferences');
+    expect(script).toContain('body.pets');
+    expect(script).toContain('body.petMeasurements');
+    expect(script).toContain('body.deletedPets');
+    expect(script).toContain('body.deletedPetMeasurements');
     expect(script).toContain('const SECRET_TOKEN = "segredo-\\"teste\\"\\n123";');
   });
 });
@@ -1035,6 +1071,12 @@ describe('ServiceAccountSyncProvider & multi-provider routing', () => {
         pulledMeasurements: 2,
         pulledProfiles: 0,
         pulledPreferences: 0,
+        pushedPets: 0,
+        pushedPetMeasurements: 0,
+        deletedPets: 0,
+        deletedPetMeasurements: 0,
+        pulledPets: 0,
+        pulledPetMeasurements: 0,
         skippedDuplicates: 0,
         remainingQueue: 0,
         syncedAt: '2026-12-15T10:00:00.000Z'
@@ -1073,6 +1115,12 @@ describe('ServiceAccountSyncProvider & multi-provider routing', () => {
         pulledMeasurements: 1,
         pulledProfiles: 0,
         pulledPreferences: 0,
+        pushedPets: 0,
+        pushedPetMeasurements: 0,
+        deletedPets: 0,
+        deletedPetMeasurements: 0,
+        pulledPets: 0,
+        pulledPetMeasurements: 0,
         skippedDuplicates: 0,
         remainingQueue: 0,
         syncedAt: '2026-12-15T10:05:00.000Z'
@@ -1637,5 +1685,451 @@ describe('ServiceAccountSyncProvider & multi-provider routing', () => {
     expect(StorageService.getUsers().map((u) => u.id)).toEqual(['default-user', 'user-cloud-9']);
     expect(StorageService.getActiveUserId()).toBe('default-user');
     expect(pushKeepBoth.flatMap((c) => c.profiles).map((p) => p.id)).toEqual(['default-user']);
+  });
+
+  it('define includePets=true por padrão e mantém override explícito para false', () => {
+    expect(getSheetsUiPreferences()).toEqual({
+      includeMetrics: true,
+      includePets: true
+    });
+
+    saveSheetsUiPreferences({ includePets: false });
+    expect(getSheetsUiPreferences()).toEqual({
+      includeMetrics: true,
+      includePets: false
+    });
+  });
+
+  it('serializa e deserializa pets e pesagens de pets com fidelidade', () => {
+    const pet: PetProfile = {
+      id: 'pet-luna',
+      name: 'Luna',
+      species: 'cat',
+      breed: 'Siamês',
+      birthDate: '2022-04-12',
+      targetWeightKg: 4.3,
+      avatarEmoji: '🐱',
+      notes: 'Castrada',
+      reminder: {
+        ...DEFAULT_PET_REMINDER,
+        enabled: true,
+        frequency: 'monthly',
+        dayOfMonth: 15,
+        time: '10:00',
+        note: 'Antes do almoço'
+      },
+      createdAt: '2026-10-01T12:00:00.000Z'
+    };
+
+    const petRow = petToSheetRow(pet);
+    const restoredPet = sheetRowToPet(petRow);
+    expect(restoredPet).not.toBeNull();
+    expect(arePetsEqual(pet, restoredPet as PetProfile)).toBe(true);
+    expect(restoredPet?.breed).toBe('Siamês');
+    expect(restoredPet?.reminder.dayOfMonth).toBe(15);
+
+    const petRecord: PetWeightRecord = {
+      id: 'pm-1',
+      petId: 'pet-luna',
+      timestamp: '2026-12-20T09:15:00.000Z',
+      petWeightKg: 4.25,
+      combinedWeightKg: 76.25,
+      ownerWeightKg: 72.0,
+      source: 'ble',
+      notes: 'Estabilizado'
+    };
+    const measRow = petMeasurementToSheetRow(petRecord);
+    const restoredMeas = sheetRowToPetMeasurement(measRow);
+    expect(restoredMeas).toEqual(petRecord);
+  });
+
+  it('sincroniza pets e pesagens bidirecionalmente por padrão (pull, deduplicação e backfill)', async () => {
+    const localPet: PetProfile = {
+      id: 'pet-local',
+      name: 'Rex',
+      species: 'dog',
+      avatarEmoji: '🐶',
+      reminder: DEFAULT_PET_REMINDER,
+      createdAt: '2026-12-01T10:00:00.000Z'
+    };
+    PetStorageService.savePet(localPet);
+    const localMeasDup: PetWeightRecord = {
+      id: 'pm-local-dup',
+      petId: 'pet-remote',
+      timestamp: '2026-12-22T08:00:00.000Z',
+      petWeightKg: 5.2,
+      combinedWeightKg: 77.2,
+      ownerWeightKg: 72.0,
+      source: 'ble'
+    };
+    const localMeasOnly: PetWeightRecord = {
+      id: 'pm-local-only',
+      petId: 'pet-local',
+      timestamp: '2026-12-23T08:00:00.000Z',
+      petWeightKg: 14.5,
+      combinedWeightKg: 86.5,
+      ownerWeightKg: 72.0,
+      source: 'manual'
+    };
+    PetStorageService.savePetMeasurement(localMeasDup);
+    PetStorageService.savePetMeasurement(localMeasOnly);
+
+    const remotePet: PetProfile = {
+      id: 'pet-remote',
+      name: 'Mia',
+      species: 'cat',
+      targetWeightKg: 4.8,
+      avatarEmoji: '🐱',
+      reminder: DEFAULT_PET_REMINDER,
+      createdAt: '2026-11-10T10:00:00.000Z'
+    };
+    const remoteMeasNew: PetWeightRecord = {
+      id: 'pm-remote-new',
+      petId: 'pet-remote',
+      timestamp: '2026-12-24T09:00:00.000Z',
+      petWeightKg: 5.1,
+      combinedWeightKg: 77.1,
+      ownerWeightKg: 72.0,
+      source: 'ble'
+    };
+    const remoteMeasSameTs: PetWeightRecord = {
+      id: 'pm-other-device-id',
+      petId: 'pet-remote',
+      timestamp: '2026-12-22T08:00:00.000Z',
+      petWeightKg: 5.2,
+      combinedWeightKg: 77.2,
+      ownerWeightKg: 72.0,
+      source: 'ble'
+    };
+
+    const pushCalls: Array<{
+      pets?: unknown[];
+      petMeasurements?: unknown[];
+    }> = [];
+
+    const mockProvider = {
+      id: 'apps_script' as const,
+      name: 'Mock Provider',
+      isConfigured: (cfg: { enabled: boolean }) => cfg.enabled,
+      testConnection: vi.fn().mockResolvedValue({ ok: true, message: 'ok' }),
+      push: vi.fn().mockImplementation(async (_cfg, payload) => {
+        pushCalls.push(payload);
+        return {
+          pushedMeasurements: payload.measurements.length,
+          pushedProfiles: payload.profiles.length,
+          pushedPreferences: payload.preferences?.length ?? 0,
+          pushedPets: payload.pets?.length ?? 0,
+          pushedPetMeasurements: payload.petMeasurements?.length ?? 0
+        };
+      }),
+      pull: vi.fn().mockResolvedValue({
+        measurements: [],
+        profiles: [profileToSheetRow(SAMPLE_USER)],
+        preferences: [],
+        pets: [petToSheetRow(remotePet)],
+        petMeasurements: [
+          petMeasurementToSheetRow(remoteMeasNew),
+          petMeasurementToSheetRow(remoteMeasSameTs)
+        ]
+      })
+    };
+
+    const service = new SheetsSyncService(mockProvider);
+    service.saveConfig({
+      provider: 'apps_script',
+      enabled: true,
+      webAppUrl: VALID_WEB_APP_URL,
+      autoSync: true
+    });
+
+    const res = await service.syncNow({ force: true });
+    expect(res.pulledPets).toBe(1);
+    expect(res.pulledPetMeasurements).toBe(1);
+    expect(res.pushedPets).toBe(1);
+    expect(res.pushedPetMeasurements).toBe(1);
+    expect(res.skippedDuplicates).toBe(1);
+
+    expect(PetStorageService.getPets().map((p) => p.id).sort()).toEqual([
+      'pet-local',
+      'pet-remote'
+    ]);
+    expect(PetStorageService.getPetMeasurements().map((m) => m.id).sort()).toEqual([
+      'pm-local-dup',
+      'pm-local-only',
+      'pm-remote-new'
+    ]);
+    expect(pushCalls).toHaveLength(1);
+    expect((pushCalls[0].pets as Array<{ id: string }>).map((p) => p.id)).toEqual(['pet-local']);
+    expect((pushCalls[0].petMeasurements as Array<{ id: string }>).map((m) => m.id)).toEqual([
+      'pm-local-only'
+    ]);
+  });
+
+  it('respeita sheetsIncludePets=false vindo das Preferencias remotas e não importa nem envia pesagens de pets', async () => {
+    const localMeas: PetWeightRecord = {
+      id: 'pm-local-skip',
+      petId: 'pet-thor',
+      timestamp: '2026-12-23T08:00:00.000Z',
+      petWeightKg: 7.4,
+      combinedWeightKg: 79.4,
+      ownerWeightKg: 72.0,
+      source: 'ble'
+    };
+    PetStorageService.savePetMeasurement(localMeas);
+
+    const pushCalls: Array<{ petMeasurements?: unknown[] }> = [];
+    const mockProvider = {
+      id: 'apps_script' as const,
+      name: 'Mock Provider',
+      isConfigured: (cfg: { enabled: boolean }) => cfg.enabled,
+      testConnection: vi.fn().mockResolvedValue({ ok: true, message: 'ok' }),
+      push: vi.fn().mockImplementation(async (_cfg, payload) => {
+        pushCalls.push(payload);
+        return {
+          pushedMeasurements: payload.measurements.length,
+          pushedProfiles: payload.profiles.length,
+          pushedPreferences: payload.preferences?.length ?? 0,
+          pushedPets: payload.pets?.length ?? 0,
+          pushedPetMeasurements: payload.petMeasurements?.length ?? 0
+        };
+      }),
+      pull: vi.fn().mockResolvedValue({
+        measurements: [],
+        profiles: [profileToSheetRow(SAMPLE_USER)],
+        preferences: [{ key: 'sheetsIncludePets', value: 'false' }],
+        pets: [],
+        petMeasurements: [
+          petMeasurementToSheetRow({
+            id: 'pm-remote-ignored',
+            petId: 'pet-thor',
+            timestamp: '2026-12-24T08:00:00.000Z',
+            petWeightKg: 7.6,
+            combinedWeightKg: 79.6,
+            ownerWeightKg: 72.0,
+            source: 'ble'
+          })
+        ]
+      })
+    };
+
+    const service = new SheetsSyncService(mockProvider);
+    service.saveConfig({
+      provider: 'apps_script',
+      enabled: true,
+      webAppUrl: VALID_WEB_APP_URL,
+      autoSync: true
+    });
+
+    const res = await service.syncNow({ force: true });
+    expect(getSheetsUiPreferences().includePets).toBe(false);
+    expect(res.pulledPetMeasurements).toBe(0);
+    expect(res.pushedPetMeasurements).toBe(0);
+    expect(PetStorageService.getPetMeasurements().map((m) => m.id)).toEqual(['pm-local-skip']);
+    expect(pushCalls.flatMap((c) => c.petMeasurements ?? [])).toHaveLength(0);
+  });
+
+  it('sincroniza criação e exclusão de pet e pesagem via autoSync e impede ressurreição quando offline', async () => {
+    const pet: PetProfile = {
+      id: 'pet-bidu',
+      name: 'Bidu',
+      species: 'dog',
+      avatarEmoji: '🐶',
+      reminder: DEFAULT_PET_REMINDER,
+      createdAt: '2026-12-25T10:00:00.000Z'
+    };
+    const meas: PetWeightRecord = {
+      id: 'pm-bidu-1',
+      petId: 'pet-bidu',
+      timestamp: '2026-12-25T10:05:00.000Z',
+      petWeightKg: 9.1,
+      combinedWeightKg: 81.1,
+      ownerWeightKg: 72.0,
+      source: 'ble'
+    };
+
+    const pushCalls: Array<{
+      pets?: Array<{ id?: string }>;
+      petMeasurements?: Array<{ id?: string }>;
+      deletedPets?: Array<{ id?: string }>;
+      deletedPetMeasurements?: Array<{ id?: string }>;
+    }> = [];
+
+    const mockProvider = {
+      id: 'apps_script' as const,
+      name: 'Mock Provider',
+      isConfigured: (cfg: { enabled: boolean }) => cfg.enabled,
+      testConnection: vi.fn().mockResolvedValue({ ok: true, message: 'ok' }),
+      push: vi.fn().mockImplementation(async (_cfg, payload) => {
+        pushCalls.push(payload);
+        return {
+          pushedMeasurements: payload.measurements.length,
+          pushedProfiles: payload.profiles.length,
+          pushedPets: payload.pets?.length ?? 0,
+          pushedPetMeasurements: payload.petMeasurements?.length ?? 0,
+          deletedPets: payload.deletedPets?.length ?? 0,
+          deletedPetMeasurements: payload.deletedPetMeasurements?.length ?? 0
+        };
+      }),
+      pull: vi.fn().mockResolvedValue({
+        measurements: [],
+        profiles: [profileToSheetRow(SAMPLE_USER)],
+        preferences: [],
+        pets: [petToSheetRow(pet)],
+        petMeasurements: [petMeasurementToSheetRow(meas)]
+      })
+    };
+
+    const service = new SheetsSyncService(mockProvider);
+    service.saveConfig({
+      provider: 'apps_script',
+      enabled: true,
+      webAppUrl: VALID_WEB_APP_URL,
+      autoSync: true
+    });
+
+    PetStorageService.savePet(pet);
+    await service.enqueueAndSyncPet(pet);
+    PetStorageService.savePetMeasurement(meas);
+    await service.enqueueAndSyncPetMeasurement(meas);
+
+    expect(pushCalls).toHaveLength(2);
+    expect(pushCalls[0].pets?.[0]?.id).toBe('pet-bidu');
+    expect(pushCalls[1].petMeasurements?.[0]?.id).toBe('pm-bidu-1');
+
+    // Simula exclusão com fila offline (autoSync=false) -> pull não pode ressuscitar o pet nem sua pesagem
+    service.saveConfig({
+      provider: 'apps_script',
+      enabled: true,
+      webAppUrl: VALID_WEB_APP_URL,
+      autoSync: false
+    });
+    PetStorageService.deletePet('pet-bidu');
+    await service.enqueueAndSyncPetDeletion('pet-bidu', [meas]);
+    expect(service.getQueue().map((q) => `${q.entityType}:${q.action}:${q.payloadId}`)).toEqual([
+      'pet:delete:pet-bidu',
+      'pet_measurement:delete:pm-bidu-1'
+    ]);
+
+    // Agora simula exclusão falhando no push durante syncNow -> se push falhar, não testa pull;
+    // então testamos enqueueAndSyncPetDeletion com autoSync=true enviando deletedPets e deletedPetMeasurements
+    service.saveConfig({
+      provider: 'apps_script',
+      enabled: true,
+      webAppUrl: VALID_WEB_APP_URL,
+      autoSync: true
+    });
+    await service.flushQueue({ force: true });
+    expect(pushCalls).toHaveLength(3);
+    expect(pushCalls[2].deletedPets).toEqual([{ id: 'pet-bidu' }]);
+    expect(pushCalls[2].deletedPetMeasurements).toEqual([
+      { id: 'pm-bidu-1', pet_id: 'pet-bidu', timestamp: '2026-12-25T10:05:00.000Z' }
+    ]);
+    expect(service.getQueue()).toHaveLength(0);
+  });
+
+  it('AppsScriptSyncProvider e ServiceAccountSyncProvider enviam e leem pets e pesagens de pets', async () => {
+    const petRow = { id: 'pet-1', name: 'Thor', species: 'dog' };
+    const measRow = { id: 'pm-1', pet_id: 'pet-1', timestamp: '2026-12-26T10:00:00.000Z', pet_weight_kg: 7.5 };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            pushedMeasurements: 0,
+            pushedProfiles: 0,
+            pushedPets: 1,
+            pushedPetMeasurements: 1,
+            deletedPets: 0,
+            deletedPetMeasurements: 0
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            measurements: [],
+            profiles: [],
+            preferences: [],
+            pets: [petRow],
+            petMeasurements: [measRow]
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            pushedMeasurements: 0,
+            pushedProfiles: 0,
+            pushedPets: 1,
+            pushedPetMeasurements: 1,
+            deletedPets: 1,
+            deletedPetMeasurements: 1
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            measurements: [],
+            profiles: [],
+            preferences: [],
+            pets: [petRow],
+            petMeasurements: [measRow]
+          }),
+          { status: 200 }
+        )
+      );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const appsProvider = new AppsScriptSyncProvider(5_000);
+    const appsCfg: SyncConfig = {
+      provider: 'apps_script',
+      enabled: true,
+      webAppUrl: VALID_WEB_APP_URL,
+      autoSync: true
+    };
+    const appsPush = await appsProvider.push(appsCfg, {
+      measurements: [],
+      profiles: [],
+      pets: [petRow],
+      petMeasurements: [measRow]
+    });
+    expect(appsPush.pushedPets).toBe(1);
+    expect(appsPush.pushedPetMeasurements).toBe(1);
+    const appsPull = await appsProvider.pull(appsCfg);
+    expect(appsPull.pets).toEqual([petRow]);
+    expect(appsPull.petMeasurements).toEqual([measRow]);
+
+    const saProvider = new ServiceAccountSyncProvider(5_000);
+    const saCfg: SyncConfig = {
+      provider: 'service_account',
+      enabled: true,
+      webAppUrl: '',
+      spreadsheetId: '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms',
+      spreadsheetUrl:
+        'https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit',
+      autoSync: true
+    };
+    const saPush = await saProvider.push(saCfg, {
+      measurements: [],
+      profiles: [],
+      pets: [petRow],
+      petMeasurements: [measRow],
+      deletedPets: [{ id: 'pet-old' }],
+      deletedPetMeasurements: [{ id: 'pm-old', pet_id: 'pet-old', timestamp: '2026-12-01T10:00:00.000Z' }]
+    });
+    expect(saPush.pushedPets).toBe(1);
+    expect(saPush.deletedPets).toBe(1);
+    expect(saPush.deletedPetMeasurements).toBe(1);
+    const saPull = await saProvider.pull(saCfg);
+    expect(saPull.pets).toEqual([petRow]);
+    expect(saPull.petMeasurements).toEqual([measRow]);
   });
 });

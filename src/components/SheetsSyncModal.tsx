@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { SyncConfig, SyncProviderId, SyncStatus } from '../types';
+import { SyncConfig, SyncProviderId, SyncRunResult, SyncStatus } from '../types';
 import { buildAppsScriptTemplate } from '../services/appsScriptTemplate';
 import {
   getStoredOAuthToken,
@@ -84,6 +84,37 @@ const formatLastSync = (iso?: string): string => {
     minute: '2-digit'
   });
 };
+
+const formatSyncPetSummary = (res: SyncRunResult): string => {
+  const parts: string[] = [];
+  if (res.pushedPets > 0 || res.pulledPets > 0 || res.deletedPets > 0) {
+    const petBits = [
+      `${res.pushedPets} enviado(s)`,
+      `${res.pulledPets} importado(s)`,
+      ...(res.deletedPets > 0 ? [`${res.deletedPets} removido(s)`] : [])
+    ];
+    parts.push(`Pets: ${petBits.join(', ')}`);
+  }
+  if (
+    res.pushedPetMeasurements > 0 ||
+    res.pulledPetMeasurements > 0 ||
+    res.deletedPetMeasurements > 0
+  ) {
+    const measBits = [
+      `${res.pushedPetMeasurements} enviada(s)`,
+      `${res.pulledPetMeasurements} importada(s)`,
+      ...(res.deletedPetMeasurements > 0 ? [`${res.deletedPetMeasurements} removida(s)`] : [])
+    ];
+    parts.push(`Pesagens de pets: ${measBits.join(', ')}`);
+  }
+  return parts.length > 0 ? ` · ${parts.join(' · ')}.` : '.';
+};
+
+const formatSyncSummaryMessage = (res: SyncRunResult): string =>
+  `Sincronizado! ${res.pushedMeasurements} medição(ões) enviada(s), ` +
+  (res.deletedMeasurements > 0 ? `${res.deletedMeasurements} removida(s), ` : '') +
+  `${res.pulledMeasurements} importada(s), ${res.skippedDuplicates} duplicada(s) ignorada(s)` +
+  formatSyncPetSummary(res);
 
 interface SemanticSwitchProps {
   id: string;
@@ -338,7 +369,8 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
           kind: 'success',
           message:
             `${provisioned.created ? 'Planilha criada' : 'Planilha existente conectada'} (${provisioned.spreadsheetTitle})! ` +
-            `${syncRes.pulledMeasurements} medição(ões) importada(s), ${syncRes.pushedMeasurements} enviada(s).`
+            `${syncRes.pulledMeasurements} medição(ões) importada(s), ${syncRes.pushedMeasurements} enviada(s)` +
+            formatSyncPetSummary(syncRes)
         });
       }
     } catch (err: unknown) {
@@ -507,10 +539,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
         } else {
           setFeedback({
             kind: 'success',
-            message:
-              `Sincronizado! ${res.pushedMeasurements} medição(ões) enviada(s), ` +
-              (res.deletedMeasurements > 0 ? `${res.deletedMeasurements} removida(s), ` : '') +
-              `${res.pulledMeasurements} importada(s), ${res.skippedDuplicates} duplicada(s) ignorada(s).`
+            message: formatSyncSummaryMessage(res)
           });
         }
       } catch (err: unknown) {
@@ -547,10 +576,7 @@ export const SheetsSyncModal: React.FC<SheetsSyncModalProps> = ({
       } else {
         setFeedback({
           kind: 'success',
-          message:
-            `Sincronizado! ${res.pushedMeasurements} medição(ões) enviada(s), ` +
-            (res.deletedMeasurements > 0 ? `${res.deletedMeasurements} removida(s), ` : '') +
-            `${res.pulledMeasurements} importada(s), ${res.skippedDuplicates} duplicada(s) ignorada(s).`
+          message: formatSyncSummaryMessage(res)
         });
       }
     } catch (err: unknown) {

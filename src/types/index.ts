@@ -233,10 +233,11 @@ export interface SyncConfig {
 
 export interface SyncQueueItem {
   id: string;
-  entityType: 'measurement' | 'profile' | 'preferences';
+  entityType: 'measurement' | 'profile' | 'preferences' | 'pet' | 'pet_measurement';
   action: 'upsert' | 'delete';
   payloadId: string;
   userId?: string;
+  petId?: string;
   timestamp?: string;
   enqueuedAt: string;
   attempts: number;
@@ -330,11 +331,49 @@ export interface RemoteSheetMeasurementDeleteRef {
   timestamp?: string;
 }
 
+export interface RemoteSheetPetRow {
+  id?: string;
+  name?: string;
+  species?: string;
+  breed?: string;
+  birth_date?: string;
+  target_weight_kg?: string | number;
+  avatar_emoji?: string;
+  notes?: string;
+  reminder_json?: string;
+  created_at?: string;
+}
+
+export interface RemoteSheetPetMeasurementRow {
+  id?: string;
+  pet_id?: string;
+  timestamp?: string;
+  pet_weight_kg?: string | number;
+  combined_weight_kg?: string | number;
+  owner_weight_kg?: string | number;
+  source?: string;
+  notes?: string;
+}
+
+export interface RemoteSheetPetDeleteRef {
+  id: string;
+}
+
+export interface RemoteSheetPetMeasurementDeleteRef {
+  id: string;
+  pet_id?: string;
+  timestamp?: string;
+}
+
 export interface SyncPushPayload {
   measurements: RemoteSheetMeasurementRow[];
   profiles: RemoteSheetProfileRow[];
   preferences?: RemoteSheetPreferenceRow[];
   deletedMeasurements?: RemoteSheetMeasurementDeleteRef[];
+  pets?: RemoteSheetPetRow[];
+  petMeasurements?: RemoteSheetPetMeasurementRow[];
+  deletedPets?: RemoteSheetPetDeleteRef[];
+  deletedPetMeasurements?: RemoteSheetPetMeasurementDeleteRef[];
 }
 
 export interface SyncPushResult {
@@ -342,12 +381,18 @@ export interface SyncPushResult {
   pushedProfiles: number;
   pushedPreferences?: number;
   deletedMeasurements?: number;
+  pushedPets?: number;
+  pushedPetMeasurements?: number;
+  deletedPets?: number;
+  deletedPetMeasurements?: number;
 }
 
 export interface SyncPullResult {
   measurements: RemoteSheetMeasurementRow[];
   profiles: RemoteSheetProfileRow[];
   preferences?: RemoteSheetPreferenceRow[];
+  pets?: RemoteSheetPetRow[];
+  petMeasurements?: RemoteSheetPetMeasurementRow[];
 }
 
 export interface SyncRunResult {
@@ -358,6 +403,12 @@ export interface SyncRunResult {
   pulledMeasurements: number;
   pulledProfiles: number;
   pulledPreferences: number;
+  pushedPets: number;
+  pushedPetMeasurements: number;
+  deletedPets: number;
+  deletedPetMeasurements: number;
+  pulledPets: number;
+  pulledPetMeasurements: number;
   skippedDuplicates: number;
   remainingQueue: number;
   syncedAt: string;

@@ -270,4 +270,38 @@ describe('SheetsSyncModal', () => {
       'id="switch-include-pets" type="button" role="switch" aria-checked="true"'
     );
   });
+
+  it('mantém o switch "Incluir pesagens dos pets" ligado por padrão quando não há override salvo', () => {
+    localStorage.setItem(
+      'pesae_sync_config',
+      JSON.stringify({
+        provider: 'service_account',
+        enabled: true,
+        spreadsheetUrl:
+          'https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit',
+        spreadsheetId: '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms',
+        webAppUrl: '',
+        autoSync: true
+      })
+    );
+
+    const status: SyncStatus = {
+      kind: 'synced',
+      pendingCount: 0,
+      lastSyncAt: new Date().toISOString()
+    };
+
+    const html = renderToStaticMarkup(
+      <SheetsSyncModal
+        isOpen={true}
+        status={status}
+        onClose={() => {}}
+        onSyncDataChanged={() => {}}
+      />
+    );
+
+    expect(html).toContain(
+      'id="switch-include-pets" type="button" role="switch" aria-checked="true"'
+    );
+  });
 });

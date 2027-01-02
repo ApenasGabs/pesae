@@ -219,7 +219,7 @@ export const getPetWeightDelta = (records: PetWeightRecord[]): number | null => 
   return Number((records[0].petWeightKg - records[1].petWeightKg).toFixed(2));
 };
 
-const normalizePetProfile = (raw: unknown): PetProfile | null => {
+export const normalizePetProfile = (raw: unknown): PetProfile | null => {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Partial<PetProfile>;
   if (!obj.id || !obj.name) return null;
@@ -338,5 +338,46 @@ export const PetStorageService = {
 
   getLatestPetMeasurement(petId: string): PetWeightRecord | null {
     return this.getPetMeasurements(petId)[0] ?? null;
+  },
+
+  mergePets(incomingPets: PetProfile[]): PetProfile[] {
+    if (incomingPets.length === 0) return this.getPets();
+    const existing = this.getPets();
+    const indexById = new Map(existing.map((p, idx) => [p.id, idx]));
+    const merged = [...existing];
+
+    for (const rawPet of incomingPets) {
+      const normalized = normalizePetProfile(rawPet);
+      if (!normalized) continue;
+      const existingIndex = indexById.get(normalized.id);
+      if (existingIndex !== undefined) {
+        merged[existingIndex] = normalized;
+      } else {
+        indexById.set(normalized.id, merged.length);
+        merged.push(normalized);
+      }
+    }
+
+    localStorage.setItem(PET_STORAGE_KEYS.PETS, JSON.stringify(merged));
+    return merged;
+  },
+
+  mergePetMeasurements(newRecords: PetWeightRecord[]): PetWeightRecord[] {
+    if (newRecords.length === 0) return this.getPetMeasurements();
+    const existing = this.getPetMeasurements();
+    const byId = new Map<string, PetWeightRecord>();
+    for (const item of existing) {
+      byId.set(item.id, item);
+    }
+    for (const item of newRecords) {
+      if (!byId.has(item.id)) {
+        byId.set(item.id, item);
+      }
+    }
+    const merged = Array.from(byId.values())
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+      .slice(0, MAX_PET_MEASUREMENTS);
+    localStorage.setItem(PET_STORAGE_KEYS.PET_MEASUREMENTS, JSON.stringify(merged));
+    return merged;
   }
 };

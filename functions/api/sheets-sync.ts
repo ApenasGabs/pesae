@@ -1,6 +1,8 @@
 import {
   MEDICOES_SHEET_HEADERS,
   PERFIL_SHEET_HEADERS,
+  PESAGENS_PETS_SHEET_HEADERS,
+  PETS_SHEET_HEADERS,
   PREFERENCIAS_SHEET_HEADERS,
   SHEET_SCHEMA_MAP,
   SheetTabName
@@ -264,9 +266,10 @@ interface SpreadsheetMetaResponse {
   sheets?: Array<{ properties?: { sheetId?: number; title?: string } }>;
 }
 
-interface DeleteMeasurementRef {
+interface DeleteRowRef {
   id?: string;
   user_id?: string;
+  pet_id?: string;
   timestamp?: string;
 }
 
@@ -340,7 +343,7 @@ const ensureSheetsAndHeaders = async (
         range: `${tab}!A1`,
         values: [[...SHEET_SCHEMA_MAP[tab]]]
       });
-    } else if (tab === 'Perfil') {
+    } else if (tab === 'Perfil' || tab === 'Pets' || tab === 'PesagensPets') {
       const existingSet = new Set(normalizedExisting);
       const missingColumns = SHEET_SCHEMA_MAP[tab].filter((col) => !existingSet.has(col));
       if (missingColumns.length > 0) {
@@ -405,7 +408,7 @@ const rowsToObjects = (values: unknown[][] | undefined): Array<Record<string, un
 const upsertTabRows = async (
   spreadsheetId: string,
   accessToken: string,
-  tabName: 'Medicoes' | 'Perfil' | 'Preferencias',
+  tabName: SheetTabName,
   headers: readonly string[],
   items: Array<Record<string, unknown>>,
   existingValues: unknown[][] | undefined,
@@ -491,11 +494,12 @@ const normalizeDeleteTimestampKey = (raw: unknown): string => {
 const deleteTabRows = async (
   spreadsheetId: string,
   accessToken: string,
-  tabName: 'Medicoes',
+  tabName: 'Medicoes' | 'Pets' | 'PesagensPets',
   headers: readonly string[],
-  refs: DeleteMeasurementRef[],
+  refs: DeleteRowRef[],
   existingValues: unknown[][] | undefined,
-  knownSheetId: number | undefined
+  knownSheetId: number | undefined,
+  fallbackOwnerField?: 'user_id' | 'pet_id'
 ): Promise<number> => {
   if (!existingValues || existingValues.length < 2 || refs.length === 0) return 0;
 
@@ -505,21 +509,23 @@ const deleteTabRows = async (
   const sheetHeaders = rawHeaders.some(Boolean) ? rawHeaders : [...headers];
 
   const idColIndex = sheetHeaders.indexOf('id');
-  const userIdColIndex = sheetHeaders.indexOf('user_id');
-  const timestampColIndex = sheetHeaders.indexOf('timestamp');
+  const ownerColIndex = fallbackOwnerField ? sheetHeaders.indexOf(fallbackOwnerField) : -1;
+  const timestampColIndex = fallbackOwnerField ? sheetHeaders.indexOf('timestamp') : -1;
 
   const targetIds = new Set(
     refs.map((r) => String(r?.id ?? '').trim()).filter(Boolean)
   );
-  const targetUserTsKeys = new Set(
-    refs
-      .map((r) => {
-        const uid = String(r?.user_id ?? '').trim();
-        const tsKey = normalizeDeleteTimestampKey(r?.timestamp);
-        return uid && tsKey ? `${uid}|${tsKey}` : '';
-      })
-      .filter(Boolean)
-  );
+  const targetOwnerTsKeys = fallbackOwnerField
+    ? new Set(
+        refs
+          .map((r) => {
+            const ownerVal = String(r?.[fallbackOwnerField] ?? '').trim();
+            const tsKey = normalizeDeleteTimestampKey(r?.timestamp);
+            return ownerVal && tsKey ? `${ownerVal}|${tsKey}` : '';
+          })
+          .filter(Boolean)
+      )
+    : new Set<string>();
 
   const matchedIndices: number[] = [];
   for (let r = 1; r < existingValues.length; r++) {
@@ -527,16 +533,21 @@ const deleteTabRows = async (
     const rowId = idColIndex >= 0 ? String(row[idColIndex] ?? '').trim() : '';
     const matchedById = Boolean(rowId && targetIds.has(rowId));
 
-    let matchedByUserTs = false;
-    if (!matchedById && userIdColIndex >= 0 && timestampColIndex >= 0 && targetUserTsKeys.size > 0) {
-      const uid = String(row[userIdColIndex] ?? '').trim();
+    let matchedByOwnerTs = false;
+    if (
+      !matchedById &&
+      ownerColIndex >= 0 &&
+      timestampColIndex >= 0 &&
+      targetOwnerTsKeys.size > 0
+    ) {
+      const ownerVal = String(row[ownerColIndex] ?? '').trim();
       const tsKey = normalizeDeleteTimestampKey(row[timestampColIndex]);
-      if (uid && tsKey && targetUserTsKeys.has(`${uid}|${tsKey}`)) {
-        matchedByUserTs = true;
+      if (ownerVal && tsKey && targetOwnerTsKeys.has(`${ownerVal}|${tsKey}`)) {
+        matchedByOwnerTs = true;
       }
     }
 
-    if (matchedById || matchedByUserTs) {
+    if (matchedById || matchedByOwnerTs) {
       matchedIndices.push(r);
     }
   }
@@ -623,7 +634,11 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
     measurements?: Array<Record<string, unknown>>;
     profiles?: Array<Record<string, unknown>>;
     preferences?: Array<Record<string, unknown>>;
-    deletedMeasurements?: DeleteMeasurementRef[];
+    deletedMeasurements?: DeleteRowRef[];
+    pets?: Array<Record<string, unknown>>;
+    petMeasurements?: Array<Record<string, unknown>>;
+    deletedPets?: DeleteRowRef[];
+    deletedPetMeasurements?: DeleteRowRef[];
   };
 
   try {
@@ -687,7 +702,7 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
 
     if (body.action === 'pull') {
       const data = await googleSheetsFetch<ValuesBatchGetResponse>(
-        `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes')}&ranges=${encodeURIComponent('Perfil')}&ranges=${encodeURIComponent('Preferencias')}`,
+        `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes')}&ranges=${encodeURIComponent('Perfil')}&ranges=${encodeURIComponent('Preferencias')}&ranges=${encodeURIComponent('Pets')}&ranges=${encodeURIComponent('PesagensPets')}`,
         accessToken
       );
 
@@ -695,7 +710,9 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
         ok: true,
         measurements: rowsToObjects(data.valueRanges?.[0]?.values),
         profiles: rowsToObjects(data.valueRanges?.[1]?.values),
-        preferences: rowsToObjects(data.valueRanges?.[2]?.values)
+        preferences: rowsToObjects(data.valueRanges?.[2]?.values),
+        pets: rowsToObjects(data.valueRanges?.[3]?.values),
+        petMeasurements: rowsToObjects(data.valueRanges?.[4]?.values)
       });
     }
 
@@ -705,13 +722,24 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
       const preferences = Array.isArray(body.preferences) ? body.preferences : [];
       const deletedMeasurementsRefs = Array.isArray(body.deletedMeasurements)
         ? body.deletedMeasurements.filter(
-            (item): item is DeleteMeasurementRef =>
-              Boolean(item && typeof item === 'object')
+            (item): item is DeleteRowRef => Boolean(item && typeof item === 'object')
+          )
+        : [];
+      const pets = Array.isArray(body.pets) ? body.pets : [];
+      const petMeasurements = Array.isArray(body.petMeasurements) ? body.petMeasurements : [];
+      const deletedPetsRefs = Array.isArray(body.deletedPets)
+        ? body.deletedPets.filter(
+            (item): item is DeleteRowRef => Boolean(item && typeof item === 'object')
+          )
+        : [];
+      const deletedPetMeasurementsRefs = Array.isArray(body.deletedPetMeasurements)
+        ? body.deletedPetMeasurements.filter(
+            (item): item is DeleteRowRef => Boolean(item && typeof item === 'object')
           )
         : [];
 
       const existingData = await googleSheetsFetch<ValuesBatchGetResponse>(
-        `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes')}&ranges=${encodeURIComponent('Perfil')}&ranges=${encodeURIComponent('Preferencias')}`,
+        `${SHEETS_API_BASE}/${spreadsheetId}/values:batchGet?ranges=${encodeURIComponent('Medicoes')}&ranges=${encodeURIComponent('Perfil')}&ranges=${encodeURIComponent('Preferencias')}&ranges=${encodeURIComponent('Pets')}&ranges=${encodeURIComponent('PesagensPets')}`,
         accessToken
       );
 
@@ -731,7 +759,8 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
         MEDICOES_SHEET_HEADERS,
         deletedMeasurementsRefs,
         existingData.valueRanges?.[0]?.values,
-        sheetIds.Medicoes
+        sheetIds.Medicoes,
+        'user_id'
       );
 
       const pushedProfiles = await upsertTabRows(
@@ -753,12 +782,55 @@ export const onRequest = async (context: PagesContext): Promise<Response> => {
         'key'
       );
 
+      const pushedPets = await upsertTabRows(
+        spreadsheetId,
+        accessToken,
+        'Pets',
+        PETS_SHEET_HEADERS,
+        pets,
+        existingData.valueRanges?.[3]?.values
+      );
+
+      const deletedPets = await deleteTabRows(
+        spreadsheetId,
+        accessToken,
+        'Pets',
+        PETS_SHEET_HEADERS,
+        deletedPetsRefs,
+        existingData.valueRanges?.[3]?.values,
+        sheetIds.Pets
+      );
+
+      const pushedPetMeasurements = await upsertTabRows(
+        spreadsheetId,
+        accessToken,
+        'PesagensPets',
+        PESAGENS_PETS_SHEET_HEADERS,
+        petMeasurements,
+        existingData.valueRanges?.[4]?.values
+      );
+
+      const deletedPetMeasurements = await deleteTabRows(
+        spreadsheetId,
+        accessToken,
+        'PesagensPets',
+        PESAGENS_PETS_SHEET_HEADERS,
+        deletedPetMeasurementsRefs,
+        existingData.valueRanges?.[4]?.values,
+        sheetIds.PesagensPets,
+        'pet_id'
+      );
+
       return jsonResponse(request, {
         ok: true,
         pushedMeasurements,
         pushedProfiles,
         pushedPreferences,
-        deletedMeasurements
+        deletedMeasurements,
+        pushedPets,
+        pushedPetMeasurements,
+        deletedPets,
+        deletedPetMeasurements
       });
     }
 
