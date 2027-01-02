@@ -1,94 +1,73 @@
-# Especificação Tela a Tela — SmartScale PWA (Performance Biometric)
+# Especificação Tela a Tela — Pesaê (Protótipo Oficial)
 
-Este documento detalha a arquitetura de informação, componentes, interações e estados de cada tela, modal, sheet e banner prototipados nas páginas `01` a `05` do arquivo FigCraft.
+Este documento detalha a arquitetura de informação, componentes, interações e estados prototipados nas páginas `00` a `07` do arquivo oficial [`Pesaê — Protótipo Oficial`](https://design.apenasgabs.dev/files/5425c075-34ee-4130-81f6-352fefaf325c).
 
 ---
 
-## Página 01 — Fluxo Principal
+## Página 00 — Guia de cores e tipografia (para IA)
+- **Frame:** `Guia — cores, tipografia e regras` (`1440×2521`).
+- Define a fonte da verdade de tokens (`Tema claro`, `Tema escuro`), escala tipográfica (`Big Shoulders` + `Schibsted Grotesk`), espaçamento (`4px` grid), raios e regras de acessibilidade/ergonomia.
 
-### 1. Home / Dashboard (`DashboardHome`)
-- **Viewports:** `375×812` (Dark OLED, Light Mode, Modo Privacidade `***`), `1440×900` (Desktop 2 colunas).
-- **Top Bar integrada:**
-  - Esquerda: Pill do perfil ativo (`GA Gabriel v`, `44px` de altura) ➔ abre `UserModal`.
-  - Direita: Botão `Cloud Sync` (`44×44px`) ➔ abre `SheetsSyncModal`; Botão `Privacidade` (`44×44px`, oculta valores em `***`); Pill CTA primário `+ Pesar` (`accent/mint`) ➔ inicia fluxo `WeighingInProgressView`.
+---
+
+## Página 01 — v2 · Home mobile (`412×915`)
+- **Frames principais:**
+  - `Home v2 — claro — topo (412×915)` & `Home v2 — claro — topo (vidro light)`
+  - `Home v2 — claro — rolagem (412×915)`
+  - `Home v2 — escuro — topo (412×915)` & `Home v2 — escuro — topo (vidro dark)`
+  - `Estado — balança não detectada (412×915)` (+ variantes `vidro light` e `vidro dark`)
+  - `Folha — outras formas de registrar (412×915)` (+ variantes `vidro light` e `vidro dark`)
+  - `O que mudou na Home` (resumo editorial das melhorias da Home v2)
 - **Hierarquia Progressiva:**
-  1. **Macro:** Timestamp + origem (`ULTIMA LEITURA · HOJE, 07:18 · OKOK`), Peso Hero `74,2 kg` (`54px` tabular), pill de delta semanal (`-0,4 kg na semana`) + `Meta: 73,0 kg`, curva suave de média móvel (`SEG..HOJ`).
-  2. **Médio:** Um único card agrupado (`#14161A` / `#FFFFFF`) com 3 barras finas de faixa ideal: `Gordura corporal (17,8%)`, `Massa muscular (57,9 kg)` e `Água corporal (59,0%)`.
-  3. **Micro:** Lista limpa `BIOIMPEDÂNCIA SECUNDÁRIA` com divisores `1px` (`IMC`, `Gordura Visceral`, `Idade Metabólica`) + link `Ver 22 métricas >` para `MeasurementDetails`.
-  4. **Acesso rápido:** Strip `Hoje: Água 1.250 ml · Cal 620` + pill `Mais ações` (`QuickActionSheet`), acima da `BottomNav` (4 abas: `Início`, `Histórico`, `Relatório`, `Perfil`).
-
-### 2. Pesagem Bluetooth ao Vivo (`WeighingInProgressView` + `ScaleGauge`)
-- **Fluxo focado** (oculta `BottomNav`).
-- Anel biométrico concêntrico pulsante com leitura provisória em `54px` tabular (`74,2 kg`).
-- Checklist de 3 etapas (`1. Balança encontrada`, `2. Lendo peso e impedância`, `3. Calculando 22 métricas`).
-- Fallback explícito para registro manual caso Web Bluetooth / flag Chrome não esteja ativa, e botão `Cancelar pesagem` fixo no rodapé (`48px`).
-
-### 3. Resultado da Pesagem (`WeighingResultView`)
-- Exibe peso final + variação desde a medição anterior (`-0,4 kg desde quinta`).
-- Card de 3 métricas principais (`IMC`, `Gordura corporal`, `Massa muscular`) com barras de faixa ideal e link `Ver as 22 métricas detalhadas >`.
-- Bloco de insight contextual em `accent/mint-tint` + ações fixas `Salvar pesagem` (`52px`) e `Descartar esta medição`.
-
-### 4. Detalhes da Medição (`MeasurementDetails` + `ReportAnalysisTab`)
-- **Sub-aba 1 (`Métricas corporais`):** Hero do peso + badge de biotipo (`Saudável`), `WeightRuler` graduada em 4 zonas (`Baixo`, `Saudável`, `Sobrepeso`, `Obesidade`), notas editáveis offline, foto de progresso local (`IndexedDB` + lightbox), comparativos (`Última vez` e `Recorde 30d`), snapshot do perfil na data e lista expansível das **22 métricas** com divisores `1px`.
-- **Sub-aba 2 (`Análise do relatório`):** `BodyCompositionSilhouetteCard` (4 componentes: Água, Proteína, Gordura, Osso com faixa padrão), `BodyTypeMatrixCard` (matriz 3×3 `IMC × % Gordura` interativa) e `WeightControlAdviceCard` (peso ideal + metas recomendadas).
+  1. **Top Bar:** Pill do perfil ativo (`M Marina v`) + botão `Cloud Sync` + botão `Privacidade` (`***`).
+  2. **Macro:** Timestamp e origem (`Hoje, 09:00 · balança OKOK`), Peso Hero (`67,1 kg`, `Big Shoulders 800`), variação (`−0,4 kg desde terça`) e régua graduada com 4 faixas (`Baixo`, `Saudável`, `Sobrepeso`, `Obesidade`).
+  3. **Médio:** Card resumo com `IMC`, `Gordura` e `Músculo`, link `Ver as 22 métricas da medição` e minigráfico `Últimos 30 dias`.
+  4. **Acesso rápido & Ações:** Seção `Hoje` (`Água` com `+250 ml`, `Calorias` com `Registrar`), CTA fixo `Pesar agora` + botão `...` (`Folha — outras formas de registrar`), e `BottomNav` (4 abas: `Início`, `Histórico`, `Relatório`, `Perfil`).
 
 ---
 
-## Página 02 — Análise & Histórico
-
-### 5. Histórico (`HistoryView` & `HistoryList`)
-- Filtros de período (`30 dias`, `90 dias`, `1 ano`, `Tudo`) + filtros de turno (`Todos`, `Manhã`, `Noite`) + seletor de modo múltiplo (`Selecionar`).
-- Card resumo com média do período, delta e mini-barras dos últimos registros.
-- Acordeão mensal (`DEZEMBRO 2026 · 8 MEDIÇÕES`) com lista em divisores `1px`, tag de origem (`OKOK` / `Manual`), delta por medição e ação `Comparar (2/2)` / `Excluir`.
-
-### 6. Relatórios & Análise (`ReportView`)
-- Controle segmentado (`Análise` | `Métricas (22)`).
-- **Análise:** Headline semanal (`Você perdeu 0,4 kg`), barra de progresso até a meta (`62% · Meta 73,0 kg`), lista `O que mudou` em divisores `1px` e CTA `Ver todas as 22 métricas`.
-- **Métricas (22):** Agrupamento em `Composição`, `Corpo` e `Metabolismo` com divisores `1px` e status semântico.
-
-### 7. Gráfico de Tendências (`TrendChartModal`) & Comparação (`HistoryComparisonModal`)
-- Ambos em bottom-sheet `360×680` com header/footer fixos.
-- `TrendChartModal`: abas de métrica (`Peso`, `Gordura %`, `Músculo`), períodos (`7d`, `30d`, `90d`, `Tudo`), curva interativa com ponto selecionado e grid de 4 estatísticas (`Atual`, `Delta`, `Mín`, `Máx`).
-- `HistoryComparisonModal`: cards `Anterior` vs `Recente` + tabela comparativa com deltas coloridos semanticamente.
+## Página 02 — v2 · Demais telas (`412×915`)
+Cada tela possui versão padrão (`412×915`) + variantes `vidro light` e `vidro dark` quando aplicável:
+- **Histórico (`Histórico (412×915)`):** Filtros de período/turno, média do período, lista mensal com divisores `1px` e comparação.
+- **Relatório (`Relatório — Análise`, `Relatório — Métricas`):** Segmentação Análise vs 22 Métricas, progresso até meta e resumo semanal.
+- **Perfil & Balança (`Perfil`, `Perfil › Balança`):** Perfil ativo, atalhos de configuração, pareamento GATT com `OKOK Smart Scale`, simulação e inspetor BLE.
+- **Pesagem & Registro (`Pesagem — em andamento`, `Pesagem — resultado`, `Registrar peso manualmente`):** Leitura ao vivo da `OKOK Smart Scale`, resumo pós-pesagem e entrada manual.
+- **Pets (`Pets`, `Pesar pet — Thor`):** Lista de pets com lembrete e cálculo automático de tara (no colo vs sozinho).
+- **Dados & Sync (`Importar e exportar`, `Google Sheets`):** Exportação/importação CSV do Pesaê, importação OKOK e sincronização `Planilha "Pesaê — Marina"`.
 
 ---
 
-## Página 03 — Pets & Hábitos
-
-### 8. Pets (`PetsView`, `PetsSection`, `PetWeighView`)
-- Lista de pets com avatar, espécie/raça, peso atual, delta 30d e meta.
-- Dual CTA (`Pesar Thor` + `Lembrete mensal`), histórico recente do pet e CTA `+ Adicionar novo pet`.
-- `PetWeighView`: tela dedicada de tara com dois campos (`1. Peso com Thor no colo`, `2. Seu peso sozinho`) e card de resultado calculado ao vivo (`28,4 kg`).
-
-### 9. Wizards & Modais de Pet (`PetProfileModal`, `PetWeighWizardModal`)
-- `PetProfileModal` (`360×680`): nome, espécie (`Cão`/`Gato`/`Outro`), peso meta, raça, ícones `44×44px` em `flex-wrap`, observações, lembrete configurável e exportação `.ics` / `Google Calendar`.
-- `PetWeighWizardModal` (`360×680`): wizard em 3 passos (`1. +Pet`, `2. Só Você`, `3. Confirmar`) com captura automática BLE ou simulação e opção `Também salvar meu peso no histórico`.
-
-### 10. Hábitos (`HabitsSection` & `HabitQuickLogModal`)
-- Seção `Hoje` com seletor de módulos ativos (`Água`, `Calorias`, `Jejum`, `Medidas`), barra de progresso de hidratação + `+250 ml` / `+500 ml` / `+1.000 ml`, calorias por refeição, cronômetro de jejum `16:8` e circunferências corporais.
-- `HabitQuickLogModal` (`360×680`): 4 abas integradas com chips rápidos e footer fixo.
+## Página 03 — v2 · Abas Principais (`SCR-01..12` · `360×680`)
+Paridade completa de telas em `360×680` (Light, Dark e variantes Vidro):
+- `SCR-01` Início (Estado Vazio) · `SCR-02` Início (Com Pesagem) · `SCR-03` Histórico
+- `SCR-04` Relatório › Análise · `SCR-05` Relatório › Métricas
+- `SCR-06` Perfil · `SCR-07` Perfil › Balança · `SCR-08` Perfil › Balança › Inspetor BLE
+- `SCR-09` Perfil › Pets · `SCR-10` Perfil › Lembretes e metas · `SCR-11` Perfil › Aparência
+- `SCR-12` Perfil › Sobre e privacidade (**Pesaê**, versão, dados locais e algoritmos `openScale` GPLv3)
 
 ---
 
-## Página 04 — Configurações & Integrações
-
-### 11. Perfil & Sub-views (`ProfileSettingsView`)
-- Hero do perfil ativo com botão `Trocar` (`Perfis e família` switcher com criação e remoção de membros).
-- Lista em divisores `1px` (`>= 44px` de altura) para: `Balança`, `Pets`, `Lembretes e metas` (pesagem e hidratação), `Importar e exportar`, `Google Sheets`, `Aparência` (Tema Claro/Escuro/Sistema + Unidades `kg/lb/st` e `cm/ft`) e `Sobre e privacidade` (versão OTA + download APK).
-
-### 12. Balança & Inspetor BLE (`ScaleSettingsView` & `BleInspector`)
-- Card de status da balança (`Conectada` / `Desconectada`), botão `Parear outra balança`, ferramentas de teste (`Parear GATT`, `Simular pesagem`, `Inspetor BLE`) e console hexadecimal ao vivo (`ID 0xFFF0 · -62 dBm · Chipsea V2`), além do guia de flag do Chrome.
-
-### 13. Sincronização Google Sheets (`SheetsSyncModal`) & Importar/Exportar (`ImportExportView`)
-- `SheetsSyncModal`: card de status (`Sincronizado`), switches (`Sincronização automática`, `Incluir 22 métricas`, `Incluir pets`), seletor dos 3 modos (`OAuth drive.file`, `Planilha Padrão Service Account`, `Apps Script`).
-- `ImportExportView`: banner de feedback e 3 cards (`Exportar CSV`, `Importar CSV`, `Importar do app OKOK .xls/.csv` com deduplicação).
+## Página 04 — v2 · Modais & Sheets (`MOD-01..08, SH-01` · `360×680`)
+Bottom-sheets e modais com header/footer fixos e scroll interno (`360×680` Light, Dark e Vidro):
+- `MOD-01` Gerenciar Perfis · `MOD-02` Novo / Editar Familiar · `SH-01` Outras formas de registrar
+- `MOD-03` Cadastrar / Editar Pet · `MOD-04` Escolher Hábitos
+- `MOD-05` Calorias · `MOD-05b` Água · `MOD-05c` Jejum · `MOD-05d` Medidas
+- `MOD-06` Gráfico de Tendência (30 dias) · `MOD-07` Google Sheets (`Planilha: Pesaê — Marina`) · `MOD-08` Comparação de Histórico
 
 ---
 
-## Página 05 — Modais, Sheets & Estados (`360×680`)
+## Página 05 — v2 · Fluxos & Banners (`FLW-01..06, BNR-01..03` · `360×680`)
+- `FLW-01` Pesagem em Andamento · `FLW-02` Resultado da Pesagem · `FLW-03` Registro Manual de Peso
+- `FLW-04` Detalhes da Medição · `FLW-05` Pesar Pet com Tara · `FLW-06` Importar / Exportar (`Importar CSV do Pesaê`)
+- `BNR-01` Scanner Passivo BLE (`chrome://flags`) · `BNR-02` Instalação PWA (`Instalar Pesaê no celular`) · `BNR-03` Atualização Nativa OTA (Capacitor)
 
-- **Bottom-sheets `360×680`:** `UserModal` (seletor de familiares, cores/ícones `44×44px` sem overflow, biometria e footer fixo), `QuickActionSheet` (Digitar peso, Pesar pet, Importar OKOK) e `ManualWeightModal` (Peso, Data, Hora, Gordura opcional).
-- **Estados:**
-  - `Empty`: Home sem medições com CTA duplo (`Pesar Bluetooth` + `Digitar peso`) e guia de início.
-  - `Banners`: `PwaInstallBanner` (PWA / Android APK / iOS Bluefy) e `NativeUpdateBanner` (OTA APK).
-  - `Error & Loading`: Alerta de falha BLE com fallback manual e estado de sincronização ativa no Google Sheets.
+---
+
+## Página 06 — Componentes
+Component sets reutilizáveis com variantes Light/Dark:
+- `BottomNav` · `BottomBar` · `BackButton`
+
+---
+
+## Página 07 — Notas — Antes (referência)
+Documentação de referência da V1 (`Antes`) e decisões de reconstrução tokens-first.
