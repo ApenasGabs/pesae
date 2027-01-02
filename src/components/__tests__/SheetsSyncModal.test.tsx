@@ -65,7 +65,7 @@ describe('SheetsSyncModal', () => {
   it('renderiza o botão Conectar Google Sheets (OAuth) quando o provedor OAuth está ativo', () => {
     vi.stubEnv('DEV', false);
     localStorage.setItem(
-      'smart_scale_sync_config',
+      'pesae_sync_config',
       JSON.stringify({
         provider: 'google_oauth',
         enabled: true,
@@ -90,7 +90,7 @@ describe('SheetsSyncModal', () => {
 
   it('renderiza a tela Google Sheets com switches de opções e ação de desconexão quando conectado', () => {
     localStorage.setItem(
-      'smart_scale_sync_config',
+      'pesae_sync_config',
       JSON.stringify({
         provider: 'service_account',
         enabled: true,
@@ -141,7 +141,7 @@ describe('SheetsSyncModal', () => {
     const spreadsheetUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
 
     localStorage.setItem(
-      'smart_scale_sync_config',
+      'pesae_sync_config',
       JSON.stringify({
         provider: 'google_oauth',
         enabled: true,
@@ -191,7 +191,7 @@ describe('SheetsSyncModal', () => {
     const spreadsheetUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
 
     localStorage.setItem(
-      'smart_scale_sync_config',
+      'pesae_sync_config',
       JSON.stringify({
         provider: 'google_oauth',
         enabled: true,
@@ -233,7 +233,7 @@ describe('SheetsSyncModal', () => {
 
   it('reflete as opções sincronizadas da tela do Sheets (autoSync, métricas e pets) a partir do storage', () => {
     localStorage.setItem(
-      'smart_scale_sync_config',
+      'pesae_sync_config',
       JSON.stringify({
         provider: 'service_account',
         enabled: true,
@@ -244,8 +244,8 @@ describe('SheetsSyncModal', () => {
         autoSync: false
       })
     );
-    localStorage.setItem('smart_scale_sheets_ui_include_metrics', 'false');
-    localStorage.setItem('smart_scale_sheets_ui_include_pets', 'true');
+    localStorage.setItem('pesae_sheets_ui_include_metrics', 'false');
+    localStorage.setItem('pesae_sheets_ui_include_pets', 'true');
 
     const status: SyncStatus = {
       kind: 'synced',

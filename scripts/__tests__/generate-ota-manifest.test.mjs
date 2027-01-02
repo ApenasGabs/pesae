@@ -90,13 +90,13 @@ describe('generate-ota-manifest (Node build & ZIP bundler)', () => {
   });
 
   it('empacota dist em ZIP válido (Node puro) excluindo version.json, web-bundle.zip e _headers', () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smartscale-ota-test-'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pesae-ota-test-'));
     try {
       const distDir = path.join(tmpDir, 'dist');
       fs.mkdirSync(path.join(distDir, 'assets'), { recursive: true });
 
       const htmlContent =
-        '<!doctype html><html><body>SmartScale OTA Test '.repeat(12) + '</body></html>';
+        '<!doctype html><html><body>Pesaê OTA Test '.repeat(12) + '</body></html>';
       fs.writeFileSync(path.join(distDir, 'index.html'), htmlContent, 'utf8');
       fs.writeFileSync(path.join(distDir, 'assets', 'app.js'), 'console.log("ok");', 'utf8');
       // Control files that must NOT be packaged inside web-bundle.zip

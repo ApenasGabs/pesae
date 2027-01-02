@@ -11,8 +11,13 @@ import './index.css';
 import { Capacitor } from '@capacitor/core';
 import { registerSW } from 'virtual:pwa-register';
 import { StorageService } from './services/storage';
+import { migrateLegacyLocalStorage } from './services/storageMigration';
+import { PhotoStorageService } from './services/photoStorage';
 import { applyThemeToDocument } from './services/theme';
 import { notifyNativeAppReady } from './services/otaUpdater';
+
+migrateLegacyLocalStorage();
+void PhotoStorageService.migrateLegacyDatabase();
 
 const initialSettings = StorageService.getSettings();
 applyThemeToDocument(initialSettings.themeMode, {

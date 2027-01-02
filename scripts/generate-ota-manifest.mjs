@@ -6,7 +6,7 @@ import zlib from 'node:zlib';
 
 export const DEFAULT_BUNDLE_URL = 'https://pesae.apenasgabs.dev/web-bundle.zip';
 export const DEFAULT_APK_URL =
-  'https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk';
+  'https://github.com/ApenasGabs/pesae/releases/latest/download/pesae-android.apk';
 
 const EXCLUDED_BUNDLE_FILES = new Set([
   'web-bundle.zip',

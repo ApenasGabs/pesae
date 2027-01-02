@@ -268,17 +268,17 @@ describe('StorageService - Retrocompatibilidade, Exportação CSV 22 colunas e I
       }
     };
 
-    localStorage.setItem('smart_scale_measurements', JSON.stringify([legacyRecord]));
+    localStorage.setItem('pesae_measurements', JSON.stringify([legacyRecord]));
     const loaded = StorageService.getMeasurements(testUser.id);
     expect(loaded).toHaveLength(1);
     expect(loaded[0].profileSnapshot).toBeUndefined();
     expect(loaded[0].metrics.obesityPercentage).toBeUndefined();
 
     // JSON corrompido deve retornar fallback seguro
-    localStorage.setItem('smart_scale_measurements', '{invalid-json');
+    localStorage.setItem('pesae_measurements', '{invalid-json');
     expect(StorageService.getMeasurements()).toEqual([]);
 
-    localStorage.setItem('smart_scale_users', '{invalid-json');
+    localStorage.setItem('pesae_users', '{invalid-json');
     expect(StorageService.getUsers()).toHaveLength(1);
   });
 

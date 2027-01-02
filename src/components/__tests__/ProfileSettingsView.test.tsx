@@ -94,7 +94,7 @@ describe('ProfileSettingsView e Perfil › Balança (APE-2244 / APE-972)', () =>
     expect(html).toContain('Instalar app Android (APK)');
     expect(html).toContain('data-testid="profile-row-install-apk"');
     expect(html).toContain(
-      'href="https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk"'
+      'href="https://github.com/ApenasGabs/pesae/releases/latest/download/pesae-android.apk"'
     );
   });
 
@@ -122,7 +122,7 @@ describe('ProfileSettingsView e Perfil › Balança (APE-2244 / APE-972)', () =>
     expect(nativeHtml).not.toContain('profile-row-install-apk');
 
     const customApkUrl =
-      'https://github.com/ApenasGabs/pesae/releases/download/v0.31.1/SmartScale-android.apk';
+      'https://github.com/ApenasGabs/pesae/releases/download/v0.31.1/pesae-android.apk';
     const webCustomManifestHtml = renderToStaticMarkup(
       <ProfileSettingsView
         user={userA}
@@ -298,7 +298,7 @@ describe('ProfileSettingsView e Perfil › Balança (APE-2244 / APE-972)', () =>
     expect(aboutHtml).toContain('Baixar APK');
     expect(aboutHtml).toContain('data-testid="about-download-apk-link"');
     expect(aboutHtml).toContain(
-      'href="https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk"'
+      'href="https://github.com/ApenasGabs/pesae/releases/latest/download/pesae-android.apk"'
     );
     expect(aboutHtml).toContain('data-testid="about-apk-releases-link"');
     expect(aboutHtml).toContain('href="https://github.com/ApenasGabs/pesae/releases/latest"');

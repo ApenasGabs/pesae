@@ -15,9 +15,9 @@ const NATIVE_OAUTH_BRIDGE_TTL_MS = 15 * 60_000;
 const NATIVE_BROWSER_CLOSE_GRACE_MS = 600;
 
 export const GOOGLE_OAUTH_STORAGE_KEYS = {
-  TOKEN: 'smart_scale_google_oauth_token',
-  PKCE: 'smart_scale_google_oauth_pkce',
-  NATIVE_BRIDGE_STATE: 'smart_scale_google_oauth_native_state'
+  TOKEN: 'pesae_google_oauth_token',
+  PKCE: 'pesae_google_oauth_pkce',
+  NATIVE_BRIDGE_STATE: 'pesae_google_oauth_native_state'
 } as const;
 
 export interface GoogleOAuthTokenState {

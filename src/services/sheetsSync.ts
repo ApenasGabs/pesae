@@ -50,13 +50,13 @@ import {
 import { OAuthSheetsProvider, ProvisionedSpreadsheet } from './oauthSheetsProvider';
 
 export const SYNC_STORAGE_KEYS = {
-  CONFIG: 'smart_scale_sync_config',
-  QUEUE: 'smart_scale_sync_queue'
+  CONFIG: 'pesae_sync_config',
+  QUEUE: 'pesae_sync_queue'
 } as const;
 
 export const SHEETS_UI_PREF_KEYS = {
-  INCLUDE_METRICS: 'smart_scale_sheets_ui_include_metrics',
-  INCLUDE_PETS: 'smart_scale_sheets_ui_include_pets'
+  INCLUDE_METRICS: 'pesae_sheets_ui_include_metrics',
+  INCLUDE_PETS: 'pesae_sheets_ui_include_pets'
 } as const;
 
 export const PREFERENCES_QUEUE_PAYLOAD_ID = 'app_preferences';
@@ -109,7 +109,7 @@ export const saveSheetsUiPreferences = (
 const DEFAULT_TIMEOUT_MS = 15_000;
 const BASE_RETRY_DELAY_MS = 5_000;
 const MAX_RETRY_DELAY_MS = 15 * 60_000;
-const PRODUCTION_WORKER_ENDPOINT = 'https://scale.apenasgabs.dev/api/sheets-sync';
+const PRODUCTION_WORKER_ENDPOINT = 'https://pesae.apenasgabs.dev/api/sheets-sync';
 const SPREADSHEET_ID_REGEX = /^[A-Za-z0-9_-]{20,120}$/;
 
 export const getDefaultSyncProvider = (): SyncProviderId =>

@@ -3,13 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="__THEME_COLOR_DARK__" />
     <script>
       (function () {
         try {
-          var raw = localStorage.getItem('smart_scale_settings');
+          var raw = localStorage.getItem('pesae_settings');
+          if (!raw) {
+            var legacyRaw = localStorage.getItem('smart_scale_settings');
+            if (legacyRaw) {
+              localStorage.setItem('pesae_settings', legacyRaw);
+              localStorage.removeItem('smart_scale_settings');
+              raw = legacyRaw;
+            }
+          }
           var parsed = raw ? JSON.parse(raw) : {};
           var mode = parsed && parsed.themeMode ? parsed.themeMode : 'system';
           var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;

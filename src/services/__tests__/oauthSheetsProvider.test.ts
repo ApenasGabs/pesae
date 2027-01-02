@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   OAuthSheetsProvider,
-  SMARTSCALE_SPREADSHEET_TITLE,
+  PESAE_SPREADSHEET_TITLE,
   uploadProgressPhotoToDrive
 } from '../oauthSheetsProvider';
 import { GOOGLE_DRIVE_FILE_SCOPE, saveOAuthToken } from '../googleOAuth';
@@ -76,7 +76,7 @@ describe('OAuthSheetsProvider', () => {
         return new Response(
           JSON.stringify({
             spreadsheetId: 'created-sheet-id-123456',
-            properties: { title: SMARTSCALE_SPREADSHEET_TITLE }
+            properties: { title: PESAE_SPREADSHEET_TITLE }
           }),
           { status: 200 }
         );
@@ -93,7 +93,7 @@ describe('OAuthSheetsProvider', () => {
 
     expect(provisioned.created).toBe(true);
     expect(provisioned.spreadsheetId).toBe('created-sheet-id-123456');
-    expect(provisioned.spreadsheetTitle).toBe(SMARTSCALE_SPREADSHEET_TITLE);
+    expect(provisioned.spreadsheetTitle).toBe(PESAE_SPREADSHEET_TITLE);
     expect(provisioned.sheetNames).toEqual(['Medicoes', 'Perfil', 'Habitos', 'Preferencias']);
 
     const headerUpdateCall = fetchMock.mock.calls.find((call) =>
@@ -122,7 +122,7 @@ describe('OAuthSheetsProvider', () => {
             files: [
               {
                 id: 'existing-sheet-987654',
-                name: SMARTSCALE_SPREADSHEET_TITLE,
+                name: PESAE_SPREADSHEET_TITLE,
                 webViewLink: 'https://docs.google.com/spreadsheets/d/existing-sheet-987654/edit'
               }
             ]
@@ -133,7 +133,7 @@ describe('OAuthSheetsProvider', () => {
       if (url.includes('/v4/spreadsheets/existing-sheet-987654?fields=')) {
         return new Response(
           JSON.stringify({
-            properties: { title: SMARTSCALE_SPREADSHEET_TITLE },
+            properties: { title: PESAE_SPREADSHEET_TITLE },
             sheets: [
               { properties: { title: 'Medicoes' } },
               { properties: { title: 'Perfil' } },
@@ -190,7 +190,7 @@ describe('OAuthSheetsProvider', () => {
       if (url.includes('/v4/spreadsheets/sheet-abc-123456789012?fields=')) {
         return new Response(
           JSON.stringify({
-            properties: { title: SMARTSCALE_SPREADSHEET_TITLE },
+            properties: { title: PESAE_SPREADSHEET_TITLE },
             sheets: [
               { properties: { title: 'Medicoes' } },
               { properties: { title: 'Perfil' } },
@@ -340,7 +340,7 @@ describe('OAuthSheetsProvider', () => {
       if (url.includes('/v4/spreadsheets/sheet-abc-123456789012?fields=')) {
         return new Response(
           JSON.stringify({
-            properties: { title: SMARTSCALE_SPREADSHEET_TITLE },
+            properties: { title: PESAE_SPREADSHEET_TITLE },
             sheets: [
               { properties: { sheetId: 42, title: 'Medicoes' } },
               { properties: { sheetId: 43, title: 'Perfil' } },
@@ -458,7 +458,7 @@ describe('OAuthSheetsProvider', () => {
       if (url.includes('/v4/spreadsheets/legacy-sheet-1234567890?fields=')) {
         return new Response(
           JSON.stringify({
-            properties: { title: SMARTSCALE_SPREADSHEET_TITLE },
+            properties: { title: PESAE_SPREADSHEET_TITLE },
             sheets: [
               { properties: { title: 'Medicoes' } },
               { properties: { title: 'Perfil' } },

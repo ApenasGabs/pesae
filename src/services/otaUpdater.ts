@@ -3,7 +3,7 @@ import { CapacitorUpdater } from '@capgo/capacitor-updater';
 
 export const DEFAULT_VERSION_MANIFEST_URL = 'https://pesae.apenasgabs.dev/version.json';
 export const DEFAULT_APK_DOWNLOAD_URL =
-  'https://github.com/ApenasGabs/pesae/releases/latest/download/SmartScale-android.apk';
+  'https://github.com/ApenasGabs/pesae/releases/latest/download/pesae-android.apk';
 
 export interface RemoteVersionManifest {
   webVersion: string;
